@@ -63,6 +63,40 @@ The goal is to keep every technology promised in the abstract while keeping it s
 
 The React web app talks to the FastAPI backend over REST. The backend stores tickets, users, SLA targets and audit records in PostgreSQL, and stores knowledge-base chunks with their embeddings in pgvector. When a ticket is created, the AI service classifies it (category, priority, support group) and runs a RAG query over the knowledge base to suggest a resolution with cited sources. Every state change publishes an event (TicketCreated, TicketAssigned, SLAWarning, TicketResolved, ...) to SQS, which independent workers consume to send notifications, watch SLAs and update analytics. Service requests that need approval go through a BPMN process in Camunda. Every AI action is written to the audit log so a human can review, accept or override it.
 
+### Database design
+
+**Engine:** PostgreSQL 16 with the **pgvector** extension. One database holds both the business data and the knowledge-base embeddings used for RAG. **Owner:** Navaneeth (schema, migrations, data access). Sukruti owns the knowledge-base tables, and Thanzeel owns hosting and backups.
+
+**Where it runs**
+
+| Environment | Setup |
+|---|---|
+| Local development | `pgvector/pgvector:pg16` container in Docker Compose, data in a named volume, port 5432 |
+| CI (GitHub Actions) | Same image as a service container; tests run against a fresh database each run |
+| AWS (demo) | Postgres container on the EC2 instance with an EBS volume and a nightly `pg_dump` to S3. Optional upgrade: Amazon RDS for PostgreSQL (pgvector is supported) if credits allow |
+| Camunda | Uses its own separate schema/database so workflow tables don't mix with ours |
+
+**Migrations and seed data:** SQLAlchemy models with **Alembic** migrations in `backend/migrations/`. Every schema change is a migration in a PR; nobody edits the database by hand. A `seed` command loads demo users, support groups, SLA policies, knowledge-base docs and sample tickets, so every environment (and the demo) starts the same.
+
+**Main tables (first draft, refined in Week 1)**
+
+| Table | Key columns | Purpose |
+|---|---|---|
+| `users` | id, name, email, password_hash, role (`employee`/`agent`/`admin`), group_id | Login and RBAC |
+| `support_groups` | id, name (Network Ops, Service Desk, Cloud, Identity & Access, ...) | Where tickets get routed |
+| `tickets` | id, number, type (`incident`/`request`), title, description, category, priority, status, requester_id, assignee_id, group_id, sla_due_at, created_at, resolved_at, closed_at | Core ticket record |
+| `ticket_comments` | id, ticket_id, author_id, body, is_internal, created_at | Conversation on a ticket |
+| `ticket_status_history` | id, ticket_id, from_status, to_status, changed_by, changed_at | Lifecycle history and SLA reporting |
+| `sla_policies` | id, priority, response_minutes, resolution_minutes | SLA targets by priority |
+| `ai_suggestions` | id, ticket_id, kind (`classification`/`resolution`), model, prompt_version, output (JSON), confidence, sources (JSON), accepted (bool), reviewed_by, created_at | Records every AI action for human review |
+| `audit_log` | id, actor_id, action, entity_type, entity_id, details (JSON), created_at | Append-only audit trail |
+| `kb_documents` | id, title, source_type (`guide`/`policy`/`resolved_ticket`), body, created_at | Knowledge-base articles |
+| `kb_chunks` | id, document_id, chunk_index, content, embedding `vector(384)` | Embeddings for semantic search (HNSW index) |
+| `notifications` | id, user_id, ticket_id, message, read, created_at | Written by the notification worker |
+| `workflow_instances` | id, ticket_id, camunda_process_id, state | Links a ticket to its Camunda process |
+
+**Report material:** an ER diagram (generated from the models or drawn in draw.io) goes in `docs/` and in the report's design section.
+
 ### Suggested repo layout
 
 ```
@@ -130,9 +164,9 @@ Build:
 - Observability: structured logging, `/metrics`, Grafana dashboard
 - Resilience demo and the end-to-end Playwright test
 
-### Navaneeth Puklath: Backend core and workflow
+### Navaneeth Puklath: Backend core, database and workflow
 
-- Database schema and Alembic migrations (users, tickets, comments, SLA, audit, groups)
+- **Database owner:** schema design, Alembic migrations, seed data, ER diagram (see "Database design" in section 2)
 - REST API: tickets CRUD, lifecycle transitions, comments, assignment, queues, OpenAPI docs
 - JWT auth and RBAC
 - SLA calculation and SLA monitor worker
@@ -176,7 +210,7 @@ Build:
 | Who | Tasks |
 |---|---|
 | Thanzeel | Kickoff meeting (Wed Oct 28): confirm stack, roles, sync days. Create GitHub board and issues. Repo skeleton, Docker Compose, CI running lint + empty test suite. Branch protection. Request AWS account / credits and LLM API key. |
-| Navaneeth | Schema + migrations, ticket CRUD endpoints, JWT auth with 3 seeded users per role |
+| Navaneeth | Finalize the table design in section 2 at kickoff, Postgres + pgvector in Compose with first Alembic migration and seed script, ticket CRUD endpoints, JWT auth with 3 seeded users per role |
 | Sukruti | Choose KB topics and write/collect first 20 docs. Spike: embeddings into pgvector and a simple retrieval query |
 | Juilee | Vite/React scaffold, routing, login page, layout, ticket submit form and "my tickets" list against mocked API |
 

@@ -58,6 +58,24 @@ TicketSage combines a structured enterprise ticket workflow with generative AI:
                               Prometheus + Grafana ◀───┘ (metrics, health, dashboards)
 ```
 
+## Database
+
+TicketSage uses **PostgreSQL 16 with pgvector**: one database for tickets, users, SLA policies, audit records and the knowledge-base embeddings used for semantic search.
+
+| Area | Tables |
+|---|---|
+| Users and access | `users`, `support_groups` |
+| Tickets | `tickets`, `ticket_comments`, `ticket_status_history`, `sla_policies` |
+| AI and audit | `ai_suggestions`, `audit_log` |
+| Knowledge base | `kb_documents`, `kb_chunks` (with `vector` embeddings) |
+| Events and workflow | `notifications`, `workflow_instances` |
+
+- **Local:** runs as a Docker Compose service (`pgvector/pgvector:pg16`).
+- **AWS:** runs on the EC2 host with persistent storage and nightly backups (Amazon RDS is an option).
+- **Migrations:** managed with Alembic in `backend/migrations/`; a seed command loads demo data.
+
+The full table design is in [docs/PLAN.md](docs/PLAN.md#database-design).
+
 ## Tech stack
 
 | Layer | Technology |
@@ -125,7 +143,7 @@ Screenshots of passing test runs will be kept in [`docs/test-results/`](docs/tes
 | Member | Role |
 |---|---|
 | **Thanzeel Hassan** | Team lead; platform, DevOps, messaging and observability |
-| **Navaneeth Puklath** | Backend core, RBAC, SLA, audit log and workflow engine |
+| **Navaneeth Puklath** | Backend core, database, RBAC, SLA, audit log and workflow engine |
 | **Sukruti Shah** | AI, knowledge base and RAG |
 | **Juilee Giramkar** | Frontend and UX |
 
