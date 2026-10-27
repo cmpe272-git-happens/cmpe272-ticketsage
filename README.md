@@ -1,0 +1,138 @@
+# TicketSage
+
+**AI-Powered Enterprise IT Service Management Platform**
+
+CMPE 272 (Enterprise Software Platforms) final project by **Team Git Happens**, San José State University, Fall 2026.
+
+> 🚧 Work in progress. Final presentation and submission: **December 1, 2026**. See the [project plan](docs/PLAN.md) for the full timeline.
+
+---
+
+## Overview
+
+Large organizations use IT service management (ITSM) platforms to handle employee incidents and service requests about accounts, applications, networks, devices and cloud resources. Traditional ticketing systems make employees pick categories and support teams by hand, and engineers keep re-solving problems that are already documented.
+
+TicketSage combines a structured enterprise ticket workflow with generative AI:
+
+- Employees submit incidents and service requests through a web portal.
+- An AI service **classifies** each ticket (category, priority, support group) and suggests a **resolution grounded in the company knowledge base** using Retrieval-Augmented Generation (RAG), with cited sources.
+- Tickets that need people move through a **business-process workflow** (assignment, escalation, approval, resolution, closure).
+- Ticket events are published to a **message queue** so that notification, SLA and analytics services can react on their own.
+- Every AI suggestion and human decision is **audited**, so AI augments support engineers without replacing their judgment.
+
+## Features
+
+### Core
+
+- **Role-based access:** separate views and permissions for employees, support agents and admins
+- **Ticket management:** incidents and service requests with description, category, priority, status, requester, assigned group and SLA target; comments; full lifecycle (New → Assigned → In Progress → Resolved → Closed, plus Escalated)
+- **AI triage:** suggested category, priority and support group with a confidence score; agents accept or override
+- **Knowledge base + RAG:** semantic search over IT guides, policies and past resolved tickets; suggested fixes cite their sources
+- **Asynchronous events:** `TicketCreated`, `TicketAssigned`, `SLAWarning`, `TicketResolved` and more, delivered through Amazon SQS to independent workers
+- **SLA tracking:** due times by priority, with warnings and breach alerts
+- **Audit log:** every status change and AI action, including model, sources and the human decision
+- **Agent queue and admin dashboard:** queues by support group; metrics on volume, SLA breaches and AI acceptance rate
+- **Cloud deployment** with CI/CD and health checks
+
+### Extras (planned)
+
+- Camunda BPMN approval workflow for service requests
+- Self-service deflection: AI answers shown before a ticket is submitted
+- Duplicate and related ticket detection
+- AI guardrails: confidence thresholds, "not enough information" answers, prompt-injection filtering
+- Feedback loop on AI suggestions; resolved tickets added to the knowledge base
+- Grafana dashboard with live metrics
+- Resilience demo: retries and dead-letter queue
+
+## Architecture
+
+```
+ React web app ──REST──▶ FastAPI backend ──▶ PostgreSQL + pgvector
+                              │    │            (tickets, users, audit, KB embeddings)
+                              │    └──▶ LLM API (classification + RAG answers)
+                              │
+                              ├──▶ Camunda (BPMN approval workflows)
+                              │
+                              └──▶ Amazon SQS ──▶ Workers: notifications · SLA monitor · analytics
+                                                       │
+                              Prometheus + Grafana ◀───┘ (metrics, health, dashboards)
+```
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React, TypeScript, Vite, Tailwind CSS |
+| Backend | Python, FastAPI, SQLAlchemy, Alembic |
+| Database | PostgreSQL 16 with pgvector |
+| Workflow | Camunda 7 (BPMN) |
+| Messaging | Amazon SQS (LocalStack for local development) |
+| AI | Claude API (LLM), sentence-transformers (embeddings) |
+| Auth | JWT with role-based access control |
+| CI/CD | GitHub Actions |
+| Cloud | AWS (EC2, SQS) |
+| Observability | Structured logging, Prometheus, Grafana |
+| Testing | pytest, Vitest, Playwright |
+
+## Repository structure
+
+```
+ticketsage/
+├── backend/            FastAPI app (API, models, services, AI, workers, tests)
+├── frontend/           React app
+├── workflows/          Camunda BPMN files
+├── kb/                 Knowledge-base documents and seed data
+├── infra/              Docker Compose, monitoring config, deploy scripts
+├── docs/               Plan, architecture notes, test-result screenshots
+└── .github/workflows/  CI/CD pipelines
+```
+
+## Getting started
+
+> Setup instructions will be filled in as the code lands.
+
+### Prerequisites
+
+- Docker and Docker Compose
+- Python 3.12+ and Node.js 20+ (for running services outside Docker)
+- An LLM API key
+
+### Run locally
+
+```bash
+git clone https://github.com/cmpe272-git-happens/ticketsage.git
+cd ticketsage
+cp .env.example .env        # add your API keys
+docker compose -f infra/docker-compose.yml up --build
+```
+
+Then open the web app at `http://localhost:5173` (TBD).
+
+### Run tests
+
+```bash
+# Backend
+cd backend && pytest
+
+# Frontend
+cd frontend && npm test
+```
+
+Screenshots of passing test runs will be kept in [`docs/test-results/`](docs/test-results/).
+
+## Team
+
+| Member | Role |
+|---|---|
+| **Thanzeel Hassan** | Team lead; platform, DevOps, messaging and observability |
+| **Navaneeth Puklath** | Backend core, RBAC, SLA, audit log and workflow engine |
+| **Sukruti Shah** | AI, knowledge base and RAG |
+| **Juilee Giramkar** | Frontend and UX |
+
+## Project plan
+
+The timeline, task split, feature scope and rubric mapping are in [docs/PLAN.md](docs/PLAN.md).
+
+## License
+
+Academic project for CMPE 272 at San José State University.
