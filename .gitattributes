@@ -1,0 +1,3 @@
+# Keep LF line endings in the repo and in checkouts, so Docker and shell scripts
+# behave the same on Windows, macOS and Linux.
+* text=auto eol=lf
