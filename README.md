@@ -112,7 +112,7 @@ ticketsage/
 ### Prerequisites
 
 - Docker and Docker Compose
-- Python 3.12+ and Node.js 20+ (for running services outside Docker)
+- Python 3.12+ and Node.js 22.22+ (for running services outside Docker)
 - An LLM API key
 
 ### Run locally
@@ -124,7 +124,15 @@ cp .env.example .env        # add your API keys
 docker compose -f infra/docker-compose.yml up --build
 ```
 
-Then open the web app at `http://localhost:5173` (TBD).
+The frontend is not in Docker Compose yet. Run it on its own; it uses a mock API until the backend endpoints land:
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173
+```
+
+See [frontend/README.md](frontend/README.md) for scripts, the mock API and how to point it at the real backend.
 
 ### Run tests
 
