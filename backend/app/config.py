@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://ticketsage:ticketsage@localhost:5432/ticketsage"
     cors_origins: str = "http://localhost:5173"
 
+    # Knowledge base / RAG
+    embedding_model: str = "all-MiniLM-L6-v2"
+    # Folder with the KB markdown files. Empty means the repo's kb/ folder.
+    kb_dir: str = ""
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
