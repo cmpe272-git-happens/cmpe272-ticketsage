@@ -1,0 +1,122 @@
+"""Load KB markdown files, chunk and embed them, and store them in Postgres.
+
+Safe to re-run: each document is updated in place and its chunks are replaced.
+
+Usage (from backend/):
+    python -m app.kb.ingest                    # ingest the repo's kb/ folder
+    python -m app.kb.ingest --query "VPN fails after password change"
+    python -m app.kb.ingest --create-tables    # dev only, until the Alembic migration exists
+"""
+
+import argparse
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from sqlalchemy import Connection, delete, select, text
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db import Base, SessionLocal
+from app.kb.chunking import ParsedDocument, chunk_document, load_kb
+from app.kb.embeddings import Embedder, SentenceTransformerEmbedder
+from app.kb.search import search_kb
+from app.models.kb import EMBEDDING_DIM, KBChunk, KBDocument
+
+
+@dataclass(frozen=True)
+class IngestStats:
+    documents: int
+    chunks: int
+
+
+def default_kb_dir() -> Path:
+    """The KB_DIR setting, or the repo's kb/ folder."""
+    configured = get_settings().kb_dir
+    return Path(configured) if configured else Path(__file__).resolve().parents[3] / "kb"
+
+
+def create_kb_tables(connection: Connection) -> None:
+    """Create the pgvector extension and KB tables if missing.
+
+    Temporary helper for local development and tests. Once the Alembic migration for
+    the KB tables exists, use ``alembic upgrade head`` instead.
+    """
+    connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+    Base.metadata.create_all(connection, tables=[KBDocument.__table__, KBChunk.__table__])
+
+
+def ingest_documents(
+    session: Session, docs: Sequence[ParsedDocument], embedder: Embedder
+) -> IngestStats:
+    """Upsert each document and replace its chunks. The caller commits.
+
+    Raises:
+        ValueError: if the embedder returns vectors of the wrong size.
+    """
+    total_chunks = 0
+    for doc in docs:
+        chunks = chunk_document(doc)
+        vectors = embedder.embed([chunk.content for chunk in chunks])
+        if any(len(vector) != EMBEDDING_DIM for vector in vectors):
+            raise ValueError(f"{doc.doc_id}: embeddings must have {EMBEDDING_DIM} dimensions")
+
+        record = session.scalar(select(KBDocument).where(KBDocument.doc_key == doc.doc_id))
+        if record is None:
+            record = KBDocument(doc_key=doc.doc_id)
+            session.add(record)
+        record.title = doc.title
+        record.source_type = doc.source_type
+        record.category = doc.category
+        record.support_group = doc.support_group
+        record.body = doc.body
+        session.flush()  # assigns record.id for new documents
+
+        session.execute(delete(KBChunk).where(KBChunk.document_id == record.id))
+        session.add_all(
+            KBChunk(
+                document_id=record.id,
+                chunk_index=chunk.chunk_index,
+                heading=chunk.heading,
+                content=chunk.content,
+                embedding=vector,
+            )
+            for chunk, vector in zip(chunks, vectors, strict=True)
+        )
+        total_chunks += len(chunks)
+
+    session.flush()
+    return IngestStats(documents=len(docs), chunks=total_chunks)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Ingest the knowledge base into Postgres.")
+    parser.add_argument("--kb-dir", type=Path, default=None, help="Folder with KB markdown files")
+    parser.add_argument(
+        "--create-tables",
+        action="store_true",
+        help="Dev only: create the KB tables without Alembic",
+    )
+    parser.add_argument("--query", help="After ingesting, print the top 5 matches for this text")
+    args = parser.parse_args(argv)
+
+    kb_dir = args.kb_dir or default_kb_dir()
+    docs = load_kb(kb_dir)
+    embedder = SentenceTransformerEmbedder()
+
+    with SessionLocal() as session:
+        if args.create_tables:
+            create_kb_tables(session.connection())
+        stats = ingest_documents(session, docs, embedder)
+        session.commit()
+        print(f"Ingested {stats.documents} documents ({stats.chunks} chunks) from {kb_dir}")
+
+        if args.query:
+            print(f"\nTop matches for: {args.query}")
+            for result in search_kb(session, args.query, embedder):
+                print(f"  {result.score:.3f}  {result.doc_key}  {result.title} / {result.heading}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

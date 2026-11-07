@@ -1,0 +1,160 @@
+"""Ingestion and search tests against a real Postgres + pgvector database.
+
+Each test runs inside a transaction that is rolled back, so the database is left
+unchanged. Tests are skipped if Postgres isn't reachable. A fake embedder is used,
+so no model download is needed.
+"""
+
+import math
+import re
+import zlib
+from collections.abc import Iterator, Sequence
+
+import pytest
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+
+from app.db import engine
+from app.kb.chunking import parse_document
+from app.kb.ingest import create_kb_tables, ingest_documents
+from app.kb.search import search_kb
+from app.models.kb import EMBEDDING_DIM, KBChunk, KBDocument
+
+VPN_DOC = """---
+id: KB-9001
+title: VPN not connecting
+type: guide
+category: Network
+support_group: Network Ops
+keywords: vpn, password
+---
+
+# VPN not connecting
+
+## Symptoms
+VPN authentication failed after a password change.
+
+## Fix
+Sign out of the VPN app and sign in with the new password.
+"""
+
+PRINTER_DOC = """---
+id: KB-9002
+title: Printer not working
+type: guide
+category: Hardware
+support_group: Service Desk
+keywords: printer, queue
+---
+
+# Printer not working
+
+## Symptoms
+Printer shows offline and jobs are stuck in the queue.
+
+## Fix
+Cancel the print queue and print again.
+"""
+
+
+class FakeEmbedder:
+    """Deterministic bag-of-words embedder: texts sharing words get similar vectors."""
+
+    def __init__(self, dim: int = EMBEDDING_DIM) -> None:
+        self.dim = dim
+
+    def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        vectors = []
+        for text in texts:
+            vector = [0.0] * self.dim
+            for word in re.findall(r"[a-z]+", text.lower()):
+                vector[zlib.crc32(word.encode()) % self.dim] += 1.0
+            norm = math.sqrt(sum(x * x for x in vector)) or 1.0
+            vectors.append([x / norm for x in vector])
+        return vectors
+
+
+@pytest.fixture
+def session() -> Iterator[Session]:
+    try:
+        connection = engine.connect()
+    except OperationalError:
+        pytest.skip("Postgres is not reachable")
+    transaction = connection.begin()
+    create_kb_tables(connection)
+    db = Session(bind=connection, join_transaction_mode="create_savepoint")
+    db.execute(delete(KBDocument))  # start empty; undone by the rollback below
+    try:
+        yield db
+    finally:
+        db.close()
+        transaction.rollback()
+        connection.close()
+
+
+def chunk_count(db: Session) -> int:
+    return db.scalar(select(func.count()).select_from(KBChunk))
+
+
+def test_ingest_stores_documents_and_chunks(session):
+    docs = [parse_document(VPN_DOC), parse_document(PRINTER_DOC)]
+
+    stats = ingest_documents(session, docs, FakeEmbedder())
+
+    assert stats.documents == 2
+    assert stats.chunks == 4
+    assert session.scalar(select(func.count()).select_from(KBDocument)) == 2
+    assert chunk_count(session) == 4
+
+
+def test_ingest_is_safe_to_rerun(session):
+    docs = [parse_document(VPN_DOC), parse_document(PRINTER_DOC)]
+
+    ingest_documents(session, docs, FakeEmbedder())
+    ingest_documents(session, docs, FakeEmbedder())
+
+    assert session.scalar(select(func.count()).select_from(KBDocument)) == 2
+    assert chunk_count(session) == 4
+
+
+def test_ingest_replaces_chunks_when_document_changes(session):
+    ingest_documents(session, [parse_document(VPN_DOC)], FakeEmbedder())
+    changed = VPN_DOC.replace("title: VPN not connecting", "title: VPN problems").split("## Fix")[0]
+
+    ingest_documents(session, [parse_document(changed)], FakeEmbedder())
+
+    doc = session.scalar(select(KBDocument).where(KBDocument.doc_key == "KB-9001"))
+    assert doc.title == "VPN problems"
+    assert chunk_count(session) == 1
+
+
+def test_ingest_rejects_wrong_embedding_size(session):
+    with pytest.raises(ValueError, match="384 dimensions"):
+        ingest_documents(session, [parse_document(VPN_DOC)], FakeEmbedder(dim=10))
+
+
+def test_search_returns_best_match_first(session):
+    docs = [parse_document(VPN_DOC), parse_document(PRINTER_DOC)]
+    ingest_documents(session, docs, FakeEmbedder())
+
+    results = search_kb(session, "vpn password failed", FakeEmbedder())
+
+    assert results[0].doc_key == "KB-9001"
+    assert results[0].title == "VPN not connecting"
+    scores = [r.score for r in results]
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_search_returns_at_most_k_results(session):
+    docs = [parse_document(VPN_DOC), parse_document(PRINTER_DOC)]
+    ingest_documents(session, docs, FakeEmbedder())
+
+    assert len(search_kb(session, "printer offline", FakeEmbedder(), k=2)) == 2
+    assert len(search_kb(session, "printer offline", FakeEmbedder())) == 4  # only 4 chunks exist
+
+
+@pytest.mark.parametrize(("query", "k"), [("vpn", 0), ("   ", 5)])
+def test_search_rejects_bad_input(session, query, k):
+    with pytest.raises(ValueError):
+        search_kb(session, query, FakeEmbedder(), k=k)
