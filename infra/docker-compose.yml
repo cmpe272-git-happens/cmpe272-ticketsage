@@ -5,6 +5,8 @@
 #
 # Settings come from .env.example (defaults) and then .env (your overrides),
 # so the stack also starts on a fresh clone before .env exists.
+# SQS runs in LocalStack (http://localhost:4566); infra/localstack/init-sqs.sh
+# creates the ticket-events queue and its dead-letter queue on startup.
 # If 5432 or 8000 is taken on your machine, set DB_HOST_PORT / BACKEND_HOST_PORT
 # in your shell, e.g. DB_HOST_PORT=5433 docker compose -f infra/docker-compose.yml up
 
@@ -32,6 +34,22 @@ services:
       timeout: 3s
       retries: 10
 
+  localstack:
+    image: localstack/localstack:3.8
+    environment:
+      SERVICES: sqs
+      AWS_DEFAULT_REGION: us-west-2
+    ports:
+      - "${LOCALSTACK_HOST_PORT:-4566}:4566"
+    volumes:
+      - ./localstack/init-sqs.sh:/etc/localstack/init/ready.d/init-sqs.sh:ro
+    healthcheck:
+      # Healthy once the init script has run, so the queues exist.
+      test: ["CMD-SHELL", "awslocal sqs get-queue-url --queue-name ticket-events"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   backend:
     build: ../backend
     <<: *env-files
@@ -42,6 +60,8 @@ services:
       - ../backend:/app
     depends_on:
       db:
+        condition: service_healthy
+      localstack:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]

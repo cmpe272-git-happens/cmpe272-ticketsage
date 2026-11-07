@@ -20,6 +20,17 @@ class Settings(BaseSettings):
     # Folder with the KB markdown files. Empty means the repo's kb/ folder.
     kb_dir: str = ""
 
+    # Events / SQS (see docs/events.md). Empty endpoint means real AWS SQS.
+    aws_region: str = "us-west-2"
+    sqs_queue_name: str = "ticket-events"
+    sqs_endpoint_url: str = ""
+    # Only needed for LocalStack ("test"/"test"). Leave empty on AWS to use the IAM role.
+    aws_access_key_id: str = ""
+    aws_secret_access_key: str = ""
+    # Attempts per publish (1 try + retries) and the first backoff delay in seconds.
+    event_publish_attempts: int = 3
+    event_publish_backoff_seconds: float = 0.2
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
