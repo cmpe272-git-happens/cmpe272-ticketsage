@@ -2,7 +2,7 @@
 id: KB-0016
 title: Software and SaaS access approval
 type: policy
-category: Access
+category: access
 support_group: Identity & Access
 keywords: access request, need access, request access, salesforce, jira, tableau, saas, new software, license, manager approval, permissions
 owner: Identity & Access

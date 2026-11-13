@@ -25,7 +25,7 @@ VPN_DOC = """---
 id: KB-9001
 title: VPN not connecting
 type: guide
-category: Network
+category: network
 support_group: Network Ops
 keywords: vpn, password
 ---
@@ -43,7 +43,7 @@ PRINTER_DOC = """---
 id: KB-9002
 title: Printer not working
 type: guide
-category: Hardware
+category: hardware
 support_group: Service Desk
 keywords: printer, queue
 ---

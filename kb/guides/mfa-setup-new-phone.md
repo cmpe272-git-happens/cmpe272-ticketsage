@@ -2,7 +2,7 @@
 id: KB-0006
 title: MFA setup and new phone
 type: guide
-category: Access
+category: access
 support_group: Identity & Access
 keywords: mfa, 2fa, two-factor, authenticator app, new phone, lost phone, verification code
 owner: Identity & Access

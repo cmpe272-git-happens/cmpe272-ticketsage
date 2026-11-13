@@ -21,6 +21,8 @@ This keeps chunks under the embedding model's 256-token limit and improves retri
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.taxonomy import TicketCategory
+
 SOURCE_TYPES = frozenset({"guide", "policy", "resolved_ticket"})
 REQUIRED_FIELDS = ("id", "title", "type", "category", "support_group", "keywords")
 SKIPPED_SECTIONS = frozenset({"related"})
@@ -80,6 +82,9 @@ def parse_document(text: str) -> ParsedDocument:
         raise ValueError(
             f"Unknown document type {meta['type']!r}; expected one of {sorted(SOURCE_TYPES)}"
         )
+    if meta["category"] not in TicketCategory:
+        allowed = ", ".join(category.value for category in TicketCategory)
+        raise ValueError(f"Unknown category {meta['category']!r}; expected one of: {allowed}")
 
     keywords = tuple(k.strip() for k in meta["keywords"].split(",") if k.strip())
     return ParsedDocument(
