@@ -2,7 +2,7 @@
 id: KB-0002
 title: Wi-Fi connection problems
 type: guide
-category: Network
+category: network
 support_group: Network Ops
 keywords: wifi, wi-fi, wireless, no internet, can't connect, corp-wifi, guest network
 owner: Network Ops

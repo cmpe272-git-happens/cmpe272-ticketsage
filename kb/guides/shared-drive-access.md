@@ -2,7 +2,7 @@
 id: KB-0013
 title: Shared drive access
 type: guide
-category: Access
+category: access
 support_group: Identity & Access
 keywords: shared drive, shared folder, file share, permission denied, access denied, team folder
 owner: Identity & Access

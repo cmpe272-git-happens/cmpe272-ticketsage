@@ -2,7 +2,7 @@
 id: KB-0007
 title: SSO login errors
 type: guide
-category: Access
+category: access
 support_group: Identity & Access
 keywords: sso, single sign-on, login loop, access denied, app login, redirect
 owner: Identity & Access
