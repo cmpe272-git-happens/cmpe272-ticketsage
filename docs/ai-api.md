@@ -254,4 +254,4 @@ Self-service answers while an employee types a new ticket. Searches **only `publ
 
 - **Juilee:** build the TypeScript types and MSW mocks from the examples above. Swagger at `/docs` will show the same models once the endpoints exist.
 - **Navaneeth:** please import the categories and priorities from `backend/app/taxonomy.py` for the ticket models and seed data. The stale check needs to know when a ticket's category, priority or group last changed (for example an `updated_at` column or the status history).
-- **Not decided yet:** SLA times for `medium` and `low` differ between the frontend mock (24 h, 72 h) and KB-0020 (3 days, 5 days).
+- **SLA times** (resolution): critical 4 h, high 8 h, medium 24 h, low 72 h, as in the frontend mock and KB-0020. `sla_policies` seed data should use the same.
