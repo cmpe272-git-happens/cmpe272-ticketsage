@@ -2,6 +2,7 @@
 id: KB-0020
 title: Ticket priority and SLA levels
 type: policy
+audience: everyone
 category: other
 support_group: Service Desk
 keywords: priority, sla, response time, resolution time, urgent, critical, escalation

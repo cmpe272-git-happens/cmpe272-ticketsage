@@ -2,6 +2,7 @@
 id: KB-0011
 title: Installing approved software
 type: guide
+audience: everyone
 category: software
 support_group: Service Desk
 keywords: install software, company portal, approved apps, admin rights, application install

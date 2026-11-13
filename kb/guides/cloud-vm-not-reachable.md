@@ -2,6 +2,7 @@
 id: KB-0015
 title: Cloud VM not reachable
 type: guide
+audience: everyone
 category: cloud
 support_group: Cloud
 keywords: vm, ec2, virtual machine, ssh, timeout, server down, can't connect to server

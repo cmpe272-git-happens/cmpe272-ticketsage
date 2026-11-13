@@ -2,6 +2,7 @@
 id: KB-0017
 title: Password policy
 type: policy
+audience: everyone
 category: access
 support_group: Identity & Access
 keywords: password rules, password length, password expiry, password requirements, sharing passwords

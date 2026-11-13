@@ -2,6 +2,7 @@
 id: KB-0009
 title: Printer not working
 type: guide
+audience: everyone
 category: hardware
 support_group: Service Desk
 keywords: printer, printing, print queue, paper jam, offline printer, follow-me print
