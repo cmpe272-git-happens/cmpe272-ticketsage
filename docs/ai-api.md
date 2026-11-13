@@ -14,7 +14,7 @@ These are the same as the frontend (`frontend/src/api/types.ts`); a test fails i
 
 | Field | Values |
 |---|---|
-| `category` | `access`, `software`, `hardware`, `network`, `email`, `cloud`, `other` |
+| `category` | `access`, `software`, `hardware`, `network`, `email`, `cloud`, `security`, `other` |
 | `priority` | `low`, `medium`, `high`, `critical` |
 | `status` (AI suggestion) | `pending`, `ready`, `needs_review`, `failed` |
 | `status_reason` | `low_confidence`, `no_relevant_sources` (for `needs_review`); `llm_error`, `invalid_ai_output`, `timed_out` (for `failed`) |

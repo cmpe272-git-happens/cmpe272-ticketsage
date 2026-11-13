@@ -14,6 +14,7 @@ class TicketCategory(StrEnum):
     NETWORK = "network"
     EMAIL = "email"
     CLOUD = "cloud"
+    SECURITY = "security"
     OTHER = "other"
 
 

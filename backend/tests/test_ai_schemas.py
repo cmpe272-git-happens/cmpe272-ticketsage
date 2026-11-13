@@ -76,7 +76,7 @@ def test_ready_suggestion_is_valid():
         ({"status": "needs_review", "status_reason": "timed_out"}, "needs a status_reason"),
         ({"status_reason": "low_confidence"}, "must be empty"),
         ({"decision": "accepted"}, "must be set together"),
-        ({"classification": {**READY["classification"], "category": "security"}}, "category"),
+        ({"classification": {**READY["classification"], "category": "finance"}}, "category"),
         ({"classification": {**READY["classification"], "confidence": 1.5}}, "confidence"),
         ({"unexpected": "field"}, "unexpected"),
     ],

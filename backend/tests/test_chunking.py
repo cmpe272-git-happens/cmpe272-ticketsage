@@ -63,7 +63,7 @@ def test_parse_document_rejects_unknown_type():
         parse_document(SAMPLE.replace("type: guide", "type: blog"))
 
 
-@pytest.mark.parametrize("category", ["Network", "security", "Email & Collaboration"])
+@pytest.mark.parametrize("category", ["Network", "finance", "Email & Collaboration"])
 def test_parse_document_rejects_category_outside_shared_list(category):
     with pytest.raises(ValueError, match="Unknown category"):
         parse_document(SAMPLE.replace("category: network", f"category: {category}"))
