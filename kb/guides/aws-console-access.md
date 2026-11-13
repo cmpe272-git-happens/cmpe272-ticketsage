@@ -2,6 +2,7 @@
 id: KB-0014
 title: AWS console access
 type: guide
+audience: everyone
 category: cloud
 support_group: Cloud
 keywords: aws, aws console, cloud access, iam, role, permission denied, sso

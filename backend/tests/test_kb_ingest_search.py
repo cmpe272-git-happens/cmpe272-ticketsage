@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.db import engine
 from app.kb.chunking import parse_document
-from app.kb.ingest import create_kb_tables, ingest_documents
+from app.kb.ingest import create_kb_tables, ingest_documents, prune_documents
 from app.kb.search import search_kb
 from app.models.kb import EMBEDDING_DIM, KBChunk, KBDocument
 
@@ -158,3 +158,34 @@ def test_search_returns_at_most_k_results(session):
 def test_search_rejects_bad_input(session, query, k):
     with pytest.raises(ValueError):
         search_kb(session, query, FakeEmbedder(), k=k)
+
+
+def test_prune_removes_documents_no_longer_in_kb(session):
+    ingest_documents(
+        session, [parse_document(VPN_DOC), parse_document(PRINTER_DOC)], FakeEmbedder()
+    )
+
+    pruned = prune_documents(session, keep_doc_keys={"KB-9001"})
+
+    assert pruned == ["KB-9002"]
+    assert session.scalar(select(func.count()).select_from(KBDocument)) == 1
+    assert chunk_count(session) == 2  # the printer doc's chunks are gone too
+
+
+def test_prune_keeps_documents_from_other_sources(session):
+    resolved = PRINTER_DOC.replace("type: guide", "type: resolved_ticket").replace(
+        "KB-9002", "RT-0001"
+    )
+    ingest_documents(session, [parse_document(VPN_DOC), parse_document(resolved)], FakeEmbedder())
+
+    pruned = prune_documents(session, keep_doc_keys={"KB-9001"})
+
+    assert pruned == []
+    assert session.scalar(select(func.count()).select_from(KBDocument)) == 2
+
+
+def test_prune_refuses_to_delete_everything(session):
+    ingest_documents(session, [parse_document(VPN_DOC)], FakeEmbedder())
+
+    with pytest.raises(ValueError, match="Refusing to prune"):
+        prune_documents(session, keep_doc_keys=set())
