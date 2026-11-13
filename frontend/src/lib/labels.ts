@@ -36,6 +36,7 @@ export const CATEGORY_LABELS: Record<TicketCategory, string> = {
   network: 'Network & VPN',
   email: 'Email & calendar',
   cloud: 'Cloud resources',
+  security: 'Security & lost devices',
   other: 'Other',
 }
 

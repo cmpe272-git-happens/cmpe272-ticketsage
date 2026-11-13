@@ -39,6 +39,7 @@ export type TicketCategory =
   | 'network'
   | 'email'
   | 'cloud'
+  | 'security'
   | 'other'
 
 export interface Ticket {
