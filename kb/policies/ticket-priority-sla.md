@@ -19,8 +19,8 @@ Explain how urgent each ticket is and how fast IT will respond.
 |---|---|---|---|
 | **Critical** | Many people can't work, or a security issue | 15 minutes | 4 hours |
 | **High** | One person or team can't work, no workaround | 1 hour | 8 hours |
-| **Medium** | Work is slowed, but there is a workaround | 4 hours | 3 days |
-| **Low** | Questions, requests and minor issues | 1 working day | 5 days |
+| **Medium** | Work is slowed, but there is a workaround | 4 hours | 24 hours |
+| **Low** | Questions, requests and minor issues | 1 working day | 72 hours |
 
 - Priority is based on **impact** (how many people) and **urgency** (can they still work).
 - If a ticket gets close to its SLA time, it is flagged. If it misses it, it is escalated.
