@@ -1,0 +1,104 @@
+# Ticket events
+
+Every change to a ticket publishes one event to the **`ticket-events`** SQS queue. Workers (notifications, SLA monitor, analytics) consume them on their own, so the API never waits for them.
+
+| | Local (Docker Compose) | AWS |
+|---|---|---|
+| Queue | `ticket-events` in LocalStack | `ticket-events` in real SQS |
+| Dead-letter queue | `ticket-events-dlq` | `ticket-events-dlq` |
+| Endpoint | `SQS_ENDPOINT_URL=http://localstack:4566` (`http://localhost:4566` from your machine) | `SQS_ENDPOINT_URL` empty, credentials from the EC2 IAM role |
+
+The queues are created by [`infra/localstack/init-sqs.sh`](../infra/localstack/init-sqs.sh) when LocalStack starts. A message that is received **3 times** without being deleted moves to the dead-letter queue, where it stays for 14 days.
+
+## Publishing an event
+
+```python
+from app.events import EventType, publish
+
+publish(
+    EventType.TICKET_ASSIGNED,
+    {
+        "ticket_id": ticket.id,
+        "actor_id": current_user.id,
+        "data": {"assignee_id": 12, "support_group": "Network Ops", "previous_assignee_id": None},
+    },
+)
+```
+
+- Call `publish` **after** the database commit, so a consumer never sees an event for a change that was rolled back.
+- `publish` retries transient SQS errors (throttling, connection errors) up to 3 attempts with exponential backoff (0.2s, 0.4s). Permanent errors (missing queue, access denied) fail at once.
+- If every attempt fails it raises `app.events.PublishError`. The caller decides what to do; for ticket endpoints, log it and still return success, because the ticket change is already saved.
+- Unknown event types and unknown top-level fields are rejected before anything is sent.
+
+## The envelope (shared by every event)
+
+The SQS message body is this JSON object:
+
+```json
+{
+  "event_id": "3ab8aac2-3f2f-4062-bbd6-c261fef1e31b",
+  "event_type": "TicketStatusChanged",
+  "schema_version": 1,
+  "occurred_at": "2026-11-07T23:31:45.674135Z",
+  "ticket_id": 5,
+  "actor_id": 2,
+  "data": { "from_status": "assigned", "to_status": "in_progress" }
+}
+```
+
+| Field | Type | Set by | Meaning |
+|---|---|---|---|
+| `event_id` | UUID string | publisher | Unique per event. Consumers use it to ignore duplicates |
+| `event_type` | string | caller | One of the names below |
+| `schema_version` | integer | publisher | Currently `1`. Bumped only when a field is removed or changes meaning |
+| `occurred_at` | ISO 8601 UTC | publisher | When the event was created |
+| `ticket_id` | integer | caller | The ticket the event is about |
+| `actor_id` | integer or `null` | caller | User who caused it; `null` for system events (SLA monitor, AI) |
+| `data` | object | caller | Event-specific fields, listed below |
+
+Each message also carries two **SQS message attributes**, `event_type` (String) and `schema_version` (Number), so a consumer can route or filter without parsing the body.
+
+The envelope is defined in code as `app.events.TicketEvent`; a consumer reads a message with `TicketEvent.from_message_body(message["Body"])`.
+
+## Event types
+
+Statuses are lowercase: `new`, `assigned`, `in_progress`, `escalated`, `resolved`, `closed`. Priorities: `low`, `medium`, `high`, `critical`.
+
+| Event | When | `actor_id` | `data` fields |
+|---|---|---|---|
+| `TicketCreated` | A ticket is submitted | requester | `title`, `type` (`incident` or `service_request`), `category`, `priority`, `support_group`, `requester_id` |
+| `TicketAssigned` | Assignee or support group changes | agent or admin | `assignee_id`, `support_group`, `previous_assignee_id` |
+| `TicketStatusChanged` | Any status change | user who changed it | `from_status`, `to_status` |
+| `CommentAdded` | A comment is posted | comment author | `comment_id`, `author_id`, `internal` (bool, agent-only note) |
+| `SLAWarning` | SLA due time is close (sent once per ticket) | `null` | `sla_due_at`, `minutes_remaining`, `priority` |
+| `SLABreached` | SLA due time has passed and the ticket is still open | `null` | `sla_due_at`, `minutes_overdue`, `priority` |
+| `TicketResolved` | Status becomes `resolved` | agent | `resolution` (text), `resolved_by_id`, `ai_suggestion_used` (bool) |
+| `TicketClosed` | Status becomes `closed` | requester, agent or `null` (auto-close) | `closed_reason` (`confirmed`, `auto_closed`, `cancelled`) |
+
+A status change to `resolved` or `closed` publishes **both** `TicketStatusChanged` and the specific `TicketResolved` / `TicketClosed` event. Workers that only care about the outcome listen for the specific one.
+
+Fields inside `data` may be added without bumping `schema_version`, so consumers should ignore fields they don't know.
+
+## Rules for consumers
+
+1. **Delivery is at least once.** SQS (and publisher retries) can deliver the same event twice; skip any `event_id` already handled.
+2. **Order is not guaranteed** on a standard queue. Use `occurred_at` when order matters, and re-read the ticket from the database when you need its current state.
+3. **Delete the message only after it is handled.** If the handler fails, leave it; it becomes visible again after 30 seconds and moves to `ticket-events-dlq` after 3 failed receives.
+4. Check `schema_version` and send messages with an unknown version to the DLQ instead of guessing.
+
+## Trying it locally
+
+```bash
+docker compose -f infra/docker-compose.yml up -d localstack
+
+# Publish from your machine
+cd backend
+SQS_ENDPOINT_URL=http://localhost:4566 python -c "from app.events import publish; print(publish('TicketCreated', {'ticket_id': 1}))"
+
+# Look at the queue
+docker compose -f infra/docker-compose.yml exec localstack \
+  awslocal sqs receive-message --queue-url http://localhost:4566/000000000000/ticket-events
+
+# Tests (the LocalStack tests are skipped when it isn't running)
+pytest tests/test_event_publisher.py tests/test_event_publisher_localstack.py
+```
