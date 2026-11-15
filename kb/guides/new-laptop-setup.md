@@ -2,6 +2,7 @@
 id: KB-0008
 title: New laptop setup
 type: guide
+audience: everyone
 category: hardware
 support_group: Service Desk
 keywords: new laptop, setup, onboarding, first login, company portal, new hire

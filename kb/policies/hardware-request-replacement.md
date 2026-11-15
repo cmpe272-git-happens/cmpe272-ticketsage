@@ -2,6 +2,7 @@
 id: KB-0019
 title: Hardware request and replacement policy
 type: policy
+audience: everyone
 category: hardware
 support_group: Service Desk
 keywords: new laptop, replacement, broken laptop, monitor, keyboard, hardware request, upgrade

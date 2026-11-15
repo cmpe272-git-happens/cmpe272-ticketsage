@@ -2,6 +2,7 @@
 id: KB-0005
 title: Account locked out
 type: guide
+audience: everyone
 category: access
 support_group: Identity & Access
 keywords: account locked, locked out, too many attempts, can't sign in, disabled account

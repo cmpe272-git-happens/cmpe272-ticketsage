@@ -2,6 +2,7 @@
 id: KB-0012
 title: Video call audio and camera problems
 type: guide
+audience: everyone
 category: email
 support_group: Service Desk
 keywords: zoom, teams, video call, microphone, camera, audio, headset, no sound

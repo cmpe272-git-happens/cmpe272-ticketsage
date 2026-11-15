@@ -2,6 +2,7 @@
 id: KB-0018
 title: Lost or stolen device policy
 type: policy
+audience: everyone
 category: security
 support_group: Service Desk
 keywords: lost laptop, stolen laptop, lost phone, stolen phone, device wipe, theft

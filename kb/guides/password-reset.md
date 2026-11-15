@@ -2,6 +2,7 @@
 id: KB-0004
 title: Password reset
 type: guide
+audience: everyone
 category: access
 support_group: Identity & Access
 keywords: password reset, forgot password, change password, expired password, self-service

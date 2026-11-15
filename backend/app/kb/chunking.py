@@ -24,6 +24,9 @@ from pathlib import Path
 from app.taxonomy import TicketCategory
 
 SOURCE_TYPES = frozenset({"guide", "policy", "resolved_ticket"})
+# Who may see a document: "everyone" (employees too) or "agents" (agents and admins).
+AUDIENCES = frozenset({"everyone", "agents"})
+DEFAULT_AUDIENCE = "everyone"
 REQUIRED_FIELDS = ("id", "title", "type", "category", "support_group", "keywords")
 SKIPPED_SECTIONS = frozenset({"related"})
 FRONT_MATTER_DELIMITER = "---"
@@ -40,6 +43,7 @@ class ParsedDocument:
     support_group: str
     keywords: tuple[str, ...]
     body: str
+    audience: str = DEFAULT_AUDIENCE
 
 
 @dataclass(frozen=True)
@@ -56,8 +60,8 @@ def parse_document(text: str) -> ParsedDocument:
     """Parse a KB markdown document with a front matter block.
 
     Raises:
-        ValueError: if the front matter is missing, a required field is missing,
-            or the document type is not one of ``SOURCE_TYPES``.
+        ValueError: if the front matter is missing, a required field is missing, or the
+            type, category or audience is not an allowed value.
     """
     lines = text.strip().splitlines()
     if not lines or lines[0].strip() != FRONT_MATTER_DELIMITER:
@@ -85,6 +89,9 @@ def parse_document(text: str) -> ParsedDocument:
     if meta["category"] not in TicketCategory:
         allowed = ", ".join(category.value for category in TicketCategory)
         raise ValueError(f"Unknown category {meta['category']!r}; expected one of: {allowed}")
+    audience = meta.get("audience") or DEFAULT_AUDIENCE
+    if audience not in AUDIENCES:
+        raise ValueError(f"Unknown audience {audience!r}; expected one of {sorted(AUDIENCES)}")
 
     keywords = tuple(k.strip() for k in meta["keywords"].split(",") if k.strip())
     return ParsedDocument(
@@ -95,6 +102,7 @@ def parse_document(text: str) -> ParsedDocument:
         support_group=meta["support_group"],
         keywords=keywords,
         body="\n".join(lines[end + 1 :]).strip(),
+        audience=audience,
     )
 
 
@@ -131,12 +139,16 @@ def chunk_document(doc: ParsedDocument) -> list[Chunk]:
 def load_kb(kb_dir: Path) -> list[ParsedDocument]:
     """Load every ``*.md`` file under ``kb_dir`` (recursively), sorted by path.
 
+    ``README.md`` files are skipped: they describe the KB, they aren't KB documents.
+
     Raises:
         ValueError: if a file can't be parsed or two documents share an id.
     """
     docs: list[ParsedDocument] = []
     seen: dict[str, Path] = {}
     for path in sorted(kb_dir.rglob("*.md")):
+        if path.name.lower() == "readme.md":
+            continue
         try:
             doc = parse_document(path.read_text(encoding="utf-8"))
         except ValueError as exc:

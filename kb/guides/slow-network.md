@@ -2,6 +2,7 @@
 id: KB-0003
 title: Slow internet or network
 type: guide
+audience: everyone
 category: network
 support_group: Network Ops
 keywords: slow internet, slow network, lag, pages loading slowly, speed, latency
