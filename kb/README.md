@@ -8,6 +8,7 @@ Postgres by `python -m app.kb.ingest` (see [`backend/app/kb/`](../backend/app/kb
 | `guides/` | How to fix a problem, written for employees | `everyone` |
 | `policies/` | Rules, approvals and how to request things | `everyone` |
 | `runbooks/` | Step-by-step procedures for IT agents | `agents` |
+| `resolved_tickets.json` | Past tickets and how they were fixed (synthetic) | `agents` |
 
 ## Template
 
@@ -44,7 +45,7 @@ Runbooks use **When to use → Before you start → Steps → Escalate → Relat
 | `type` | `guide` or `policy` |
 | `audience` | `everyone` (employees, agents and admins) or `agents` (agents and admins only). Missing means `everyone`. |
 | `category` | `access`, `software`, `hardware`, `network`, `email`, `cloud`, `security`, `other` (from [`backend/app/taxonomy.py`](../backend/app/taxonomy.py)) |
-| `support_group` | `Network Ops`, `Service Desk`, `Cloud`, `Identity & Access` |
+| `support_group` | `Network Ops`, `Service Desk`, `Cloud`, `Identity & Access` (from `SUPPORT_GROUPS` in `taxonomy.py`) |
 | `keywords` | Comma-separated words people type in tickets |
 
 Unknown categories or audiences are rejected when the docs are loaded, and the tests check
@@ -63,6 +64,35 @@ that every category has at least 3 docs.
 - **Use `agents` for anything that would help someone attack an account** (identity
   checks, admin consoles, unlocking or resetting other people's access).
 
+## Resolved tickets
+
+`resolved_tickets.json` holds past tickets so the AI can say "a similar ticket was fixed by …".
+Each one is loaded as one agents-only KB document. They're synthetic: no real people or data.
+
+```json
+{
+  "id": "RT-0101",
+  "type": "incident",
+  "title": "Short summary of the problem",
+  "description": "What the user wrote, in their words",
+  "resolution": "What the agent did to fix it",
+  "category": "network",
+  "priority": "high",
+  "support_group": "Network Ops",
+  "kb_refs": ["KB-0001"],
+  "resolved_in_hours": 1.5
+}
+```
+
+- `id` is `RT-` plus 4 digits. Tickets added later by the feedback loop use a different prefix,
+  so `--prune` never removes them.
+- `type` is `incident` or `request`; `category`, `priority` and `support_group` use the same
+  values as KB docs. `kb_refs` must point to existing KB docs.
+- Tests check the values, that every category has at least 5 tickets, and that no email
+  addresses or phone numbers slipped in.
+- **Never copy these into the evaluation set.** Evaluation tickets must be new problems, or the
+  accuracy numbers will be too high.
+
 ## After you change the KB
 
 ```bash
@@ -72,6 +102,6 @@ python -m app.kb.ingest                          # adds new and changed docs
 python -m app.kb.ingest --prune                  # also needed after deleting or renaming a doc
 ```
 
-`--prune` removes guides and policies that are no longer in `kb/`. It never removes
-documents that came from elsewhere (such as resolved tickets), and it refuses to run if no
-docs were found.
+`--prune` removes guides and policies that are no longer in `kb/`, and `RT-` tickets that are no
+longer in `resolved_tickets.json`. It never removes feedback-loop tickets, refuses to run if no
+docs were found, and leaves tickets alone if the JSON file is missing.

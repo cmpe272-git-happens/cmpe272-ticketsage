@@ -66,7 +66,7 @@ Statuses are lowercase: `new`, `assigned`, `in_progress`, `escalated`, `resolved
 
 | Event | When | `actor_id` | `data` fields |
 |---|---|---|---|
-| `TicketCreated` | A ticket is submitted | requester | `title`, `type` (`incident` or `service_request`), `category`, `priority`, `support_group`, `requester_id` |
+| `TicketCreated` | A ticket is submitted | requester | `title`, `type` (`incident` or `request`, from `TicketType` in `backend/app/taxonomy.py`), `category`, `priority`, `support_group`, `requester_id` |
 | `TicketAssigned` | Assignee or support group changes | agent or admin | `assignee_id`, `support_group`, `previous_assignee_id` |
 | `TicketStatusChanged` | Any status change | user who changed it | `from_status`, `to_status` |
 | `CommentAdded` | A comment is posted | comment author | `comment_id`, `author_id`, `internal` (bool, agent-only note) |
