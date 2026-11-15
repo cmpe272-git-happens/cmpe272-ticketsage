@@ -14,6 +14,8 @@ npm run dev
 
 Open http://localhost:5173. The app starts against the **mock API**, so no backend is needed. Sign in with one of the demo accounts shown on the login page (password `ticketsage`).
 
+It also runs in Docker Compose with the rest of the stack (`docker compose -f infra/docker-compose.yml up --build` from the repo root), with hot reload from the mounted source. There, the `VITE_*` settings come from the root `.env` instead of `frontend/.env.local`. After changing `package.json`, rebuild with `--renew-anon-volumes` so the container gets the new `node_modules`.
+
 ## Scripts
 
 | Command | What it does |
