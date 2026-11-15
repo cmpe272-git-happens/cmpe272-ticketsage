@@ -2,6 +2,8 @@
 #   cp .env.example .env
 #   docker compose -f infra/docker-compose.yml up --build
 # API: http://localhost:8000   Swagger UI: http://localhost:8000/docs
+# Web app: http://localhost:5173 (mock API by default; set VITE_USE_MOCK_API=false
+# in .env to call the real backend)
 #
 # Settings come from .env.example (defaults) and then .env (your overrides),
 # so the stack also starts on a fresh clone before .env exists.
@@ -9,6 +11,10 @@
 # creates the ticket-events queue and its dead-letter queue on startup.
 # If 5432 or 8000 is taken on your machine, set DB_HOST_PORT / BACKEND_HOST_PORT
 # in your shell, e.g. DB_HOST_PORT=5433 docker compose -f infra/docker-compose.yml up
+# The frontend must stay on 5173: it's the only origin the backend's CORS allows.
+#
+# After changing frontend/package.json, rebuild and drop the old node_modules volume:
+#   docker compose -f infra/docker-compose.yml up --build --renew-anon-volumes frontend
 
 name: ticketsage
 
@@ -65,6 +71,26 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  frontend:
+    build: ../frontend
+    <<: *env-files
+    environment:
+      VITE_DEV_POLLING: "true"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ../frontend:/app
+      # Keep the image's node_modules instead of the host's (which may be missing
+      # or built for another OS).
+      - /app/node_modules
+    depends_on:
+      - backend
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:5173').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 10s
       timeout: 3s
       retries: 5
