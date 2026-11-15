@@ -21,7 +21,7 @@ This keeps chunks under the embedding model's 256-token limit and improves retri
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.taxonomy import TicketCategory
+from app.taxonomy import SUPPORT_GROUPS, TicketCategory
 
 SOURCE_TYPES = frozenset({"guide", "policy", "resolved_ticket"})
 # Who may see a document: "everyone" (employees too) or "agents" (agents and admins).
@@ -89,6 +89,11 @@ def parse_document(text: str) -> ParsedDocument:
     if meta["category"] not in TicketCategory:
         allowed = ", ".join(category.value for category in TicketCategory)
         raise ValueError(f"Unknown category {meta['category']!r}; expected one of: {allowed}")
+    if meta["support_group"] not in SUPPORT_GROUPS:
+        allowed_groups = ", ".join(SUPPORT_GROUPS)
+        raise ValueError(
+            f"Unknown support_group {meta['support_group']!r}; expected one of: {allowed_groups}"
+        )
     audience = meta.get("audience") or DEFAULT_AUDIENCE
     if audience not in AUDIENCES:
         raise ValueError(f"Unknown audience {audience!r}; expected one of {sorted(AUDIENCES)}")
@@ -112,7 +117,9 @@ def chunk_document(doc: ParsedDocument) -> list[Chunk]:
     Text before the first ``## `` heading (the ``# Title`` line), empty sections and
     the "Related" section are skipped.
     """
-    prefix = f"{doc.title}. Keywords: {', '.join(doc.keywords)}."
+    prefix = (
+        f"{doc.title}. Keywords: {', '.join(doc.keywords)}." if doc.keywords else f"{doc.title}."
+    )
     sections: list[tuple[str, list[str]]] = []
     for line in doc.body.splitlines():
         if line.startswith("## "):

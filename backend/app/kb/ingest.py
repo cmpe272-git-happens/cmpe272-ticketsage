@@ -1,11 +1,11 @@
-"""Load KB markdown files, chunk and embed them, and store them in Postgres.
+"""Load KB markdown files and resolved tickets, chunk and embed them, store them in Postgres.
 
 Safe to re-run: each document is updated in place and its chunks are replaced.
 Documents are never deleted unless you pass --prune.
 
 Usage (from backend/):
     python -m app.kb.ingest                    # ingest the repo's kb/ folder
-    python -m app.kb.ingest --prune            # also remove docs deleted or renamed in kb/
+    python -m app.kb.ingest --prune            # also remove docs and RT- tickets deleted from kb/
     python -m app.kb.ingest --query "VPN fails after password change"
     python -m app.kb.ingest --create-tables    # dev only, until the Alembic migration exists
 """
@@ -22,6 +22,11 @@ from app.config import get_settings
 from app.db import Base, SessionLocal
 from app.kb.chunking import ParsedDocument, chunk_document, load_kb
 from app.kb.embeddings import Embedder, SentenceTransformerEmbedder
+from app.kb.resolved_tickets import (
+    FILE_TICKET_PREFIX,
+    RESOLVED_TICKETS_FILE,
+    load_resolved_tickets,
+)
 from app.kb.search import search_kb
 from app.models.kb import EMBEDDING_DIM, KBChunk, KBDocument
 
@@ -99,8 +104,12 @@ def prune_documents(
     session: Session,
     keep_doc_keys: Collection[str],
     source_types: Collection[str] = FILE_SOURCE_TYPES,
+    key_prefix: str | None = None,
 ) -> list[str]:
     """Delete documents of ``source_types`` whose key is not in ``keep_doc_keys``.
+
+    With ``key_prefix``, only keys starting with it are considered (e.g. ``RT-`` for
+    resolved tickets from the file, so feedback-loop tickets are never pruned).
 
     Their chunks are removed by the database (ON DELETE CASCADE). The caller commits.
     Returns the deleted document keys, sorted.
@@ -111,14 +120,13 @@ def prune_documents(
     """
     if not keep_doc_keys:
         raise ValueError("Refusing to prune: no documents were loaded (check --kb-dir)")
-    stale = sorted(
-        session.scalars(
-            select(KBDocument.doc_key).where(
-                KBDocument.source_type.in_(source_types),
-                KBDocument.doc_key.not_in(keep_doc_keys),
-            )
-        )
+    query = select(KBDocument.doc_key).where(
+        KBDocument.source_type.in_(source_types),
+        KBDocument.doc_key.not_in(keep_doc_keys),
     )
+    if key_prefix is not None:
+        query = query.where(KBDocument.doc_key.startswith(key_prefix, autoescape=True))
+    stale = sorted(session.scalars(query))
     if stale:
         session.execute(delete(KBDocument).where(KBDocument.doc_key.in_(stale)))
         session.flush()
@@ -136,22 +144,35 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--prune",
         action="store_true",
-        help="Also remove guide/policy docs that are no longer in the KB folder",
+        help="Also remove docs and RT- tickets that are no longer in the KB folder",
     )
     parser.add_argument("--query", help="After ingesting, print the top 5 matches for this text")
     args = parser.parse_args(argv)
 
     kb_dir = args.kb_dir or default_kb_dir()
     docs = load_kb(kb_dir)
+    tickets = [t.to_document() for t in load_resolved_tickets(kb_dir / RESOLVED_TICKETS_FILE)]
     embedder = SentenceTransformerEmbedder()
 
     with SessionLocal() as session:
         if args.create_tables:
             create_kb_tables(session.connection())
-        stats = ingest_documents(session, docs, embedder)
-        pruned = prune_documents(session, {doc.doc_id for doc in docs}) if args.prune else []
+        stats = ingest_documents(session, [*docs, *tickets], embedder)
+        pruned: list[str] = []
+        if args.prune:
+            pruned = prune_documents(session, {doc.doc_id for doc in docs})
+            if tickets:  # a missing or empty file never deletes ticket history
+                pruned += prune_documents(
+                    session,
+                    {ticket.doc_id for ticket in tickets},
+                    source_types=("resolved_ticket",),
+                    key_prefix=FILE_TICKET_PREFIX,
+                )
         session.commit()
-        print(f"Ingested {stats.documents} documents ({stats.chunks} chunks) from {kb_dir}")
+        print(
+            f"Ingested {len(docs)} documents and {len(tickets)} resolved tickets "
+            f"({stats.chunks} chunks) from {kb_dir}"
+        )
         if args.prune:
             print(f"Pruned {len(pruned)} documents" + (f": {', '.join(pruned)}" if pruned else ""))
 
