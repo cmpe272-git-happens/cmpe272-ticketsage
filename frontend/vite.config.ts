@@ -10,6 +10,9 @@ export default defineConfig({
     // The backend's CORS_ORIGINS allows http://localhost:5173 only, so fail loudly
     // instead of silently moving to another port.
     strictPort: true,
+    // File-change events don't reach containers from bind mounts on Windows and macOS
+    // Docker Desktop, so Docker Compose turns on polling (VITE_DEV_POLLING=true).
+    watch: process.env.VITE_DEV_POLLING === 'true' ? { usePolling: true, interval: 300 } : undefined,
   },
   test: {
     environment: 'jsdom',
