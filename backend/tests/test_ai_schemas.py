@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.ai import schemas
-from app.taxonomy import TicketCategory, TicketPriority
+from app.taxonomy import TicketCategory, TicketPriority, TicketType
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONTRACT_DOC = REPO_ROOT / "docs" / "ai-api.md"
@@ -57,7 +57,11 @@ def test_contract_doc_examples_match_models(model_name, example):
 @pytest.mark.skipif(not FRONTEND_TYPES.is_file(), reason="frontend types not available")
 @pytest.mark.parametrize(
     ("enum", "type_name"),
-    [(TicketCategory, "TicketCategory"), (TicketPriority, "TicketPriority")],
+    [
+        (TicketCategory, "TicketCategory"),
+        (TicketPriority, "TicketPriority"),
+        (TicketType, "TicketType"),
+    ],
 )
 def test_shared_values_match_frontend(enum, type_name):
     assert [member.value for member in enum] == frontend_union(type_name)

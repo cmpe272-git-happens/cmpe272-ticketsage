@@ -70,6 +70,11 @@ def test_parse_document_rejects_category_outside_shared_list(category):
         parse_document(SAMPLE.replace("category: network", f"category: {category}"))
 
 
+def test_parse_document_rejects_unknown_support_group():
+    with pytest.raises(ValueError, match="Unknown support_group"):
+        parse_document(SAMPLE.replace("support_group: Network Ops", "support_group: Network-Ops"))
+
+
 def test_parse_document_audience_defaults_to_everyone():
     assert parse_document(SAMPLE).audience == "everyone"
 
