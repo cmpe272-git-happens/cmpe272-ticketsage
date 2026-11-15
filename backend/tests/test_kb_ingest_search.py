@@ -189,3 +189,21 @@ def test_prune_refuses_to_delete_everything(session):
 
     with pytest.raises(ValueError, match="Refusing to prune"):
         prune_documents(session, keep_doc_keys=set())
+
+
+def test_prune_by_prefix_removes_file_tickets_but_keeps_feedback_tickets(session):
+    file_ticket = PRINTER_DOC.replace("type: guide", "type: resolved_ticket").replace(
+        "KB-9002", "RT-9001"
+    )
+    old_file_ticket = file_ticket.replace("RT-9001", "RT-9002")
+    feedback_ticket = file_ticket.replace("RT-9001", "FB-9001")
+    docs = [parse_document(d) for d in (file_ticket, old_file_ticket, feedback_ticket)]
+    ingest_documents(session, docs, FakeEmbedder())
+
+    pruned = prune_documents(
+        session, {"RT-9001"}, source_types=("resolved_ticket",), key_prefix="RT-"
+    )
+
+    assert pruned == ["RT-9002"]
+    keys = set(session.scalars(select(KBDocument.doc_key)))
+    assert keys == {"RT-9001", "FB-9001"}
