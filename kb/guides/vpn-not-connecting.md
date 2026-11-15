@@ -2,7 +2,7 @@
 id: KB-0001
 title: VPN not connecting
 type: guide
-category: Network
+category: network
 support_group: Network Ops
 keywords: vpn, remote access, password change, authentication failed, globalprotect
 owner: Network Ops

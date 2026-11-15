@@ -1,0 +1,257 @@
+# AI suggestions API (contract v1)
+
+How the frontend gets AI triage results, accepts or overrides them, and asks for self-service answers.
+
+- **Status:** contract agreed for mocks. The real endpoints come in #41 (AI worker), #45 (RAG) and #49 (accept / override).
+- **Source of truth in code:** `backend/app/ai/schemas.py` (Pydantic) and `backend/app/taxonomy.py` (shared values). A test checks that every example on this page is valid against those models.
+- **Owner:** Sukruti. Questions or changes: comment on #40.
+
+---
+
+## Shared values
+
+These are the same as the frontend (`frontend/src/api/types.ts`); a test fails if they drift apart.
+
+| Field | Values |
+|---|---|
+| `category` | `access`, `software`, `hardware`, `network`, `email`, `cloud`, `security`, `other` |
+| `priority` | `low`, `medium`, `high`, `critical` |
+| `status` (AI suggestion) | `pending`, `ready`, `needs_review`, `failed` |
+| `status_reason` | `low_confidence`, `no_relevant_sources` (for `needs_review`); `llm_error`, `invalid_ai_output`, `timed_out` (for `failed`) |
+| `decision` | `accepted`, `overridden` |
+
+Support groups are rows in the `support_groups` table, so the AI returns `{ "id", "name" }` from the database, not a fixed list.
+
+---
+
+## AI suggestion states
+
+```
+ticket created ──▶ pending ──┬──▶ ready ─────────┐
+                             ├──▶ needs_review ──┼──▶ agent accepts / overrides ──▶ decision set
+                             └──▶ failed         │
+                                  (llm_error, invalid_ai_output, timed_out)
+```
+
+| Status | What the AI panel shows |
+|---|---|
+| `pending` | "AI is analysing this ticket…" |
+| `ready` | Suggestion with Accept / Override |
+| `needs_review` | Suggestion with a warning and the `status_reason`; Accept / Override still allowed |
+| `failed` | "AI suggestion unavailable" (the ticket is handled manually) |
+
+**Timeout rule:** a suggestion still `pending` after **120 seconds** is returned as `failed` with `status_reason: "timed_out"`.
+
+---
+
+## Endpoints
+
+| Method and path | Who can call it | Purpose | Used by |
+|---|---|---|---|
+| `GET /tickets/{ticket_id}/ai-suggestion` | agent, admin | Latest AI suggestion for a ticket | AI panel (#44, #51) |
+| `POST /tickets/{ticket_id}/ai-suggestion/accept` | agent, admin | Apply the AI classification to the ticket | AI panel (#49, #51) |
+| `POST /tickets/{ticket_id}/ai-suggestion/override` | agent, admin | Apply the agent's own values instead | AI panel (#49, #51) |
+| `POST /kb/suggest` | any signed-in user | Self-service answer from **public** KB docs only | Submit form (#56) |
+
+All endpoints need the bearer token. Wrong role → `403`. Errors use FastAPI's format: `{ "detail": "..." }`, or a list for `422` validation errors.
+
+### `GET /tickets/{ticket_id}/ai-suggestion`
+
+`200` with the suggestion; `404` if the AI hasn't been asked about this ticket.
+
+Ready:
+
+<!-- example: AISuggestion -->
+```json
+{
+  "id": 501,
+  "ticket_id": 42,
+  "status": "ready",
+  "status_reason": null,
+  "classification": {
+    "category": "network",
+    "priority": "high",
+    "support_group": { "id": 1, "name": "Network Ops" },
+    "confidence": 0.91
+  },
+  "resolution": {
+    "answer": "Your VPN app still has your old password. Sign out of the VPN app, sign in with your new password, approve the MFA prompt and reconnect.",
+    "sources": [
+      { "doc_id": "KB-0001", "title": "VPN not connecting", "section": "Fix", "score": 0.72 },
+      { "doc_id": "KB-0004", "title": "Password reset", "section": "Fix", "score": 0.49 }
+    ]
+  },
+  "model": "claude-haiku",
+  "prompt_version": "classify-v1",
+  "created_at": "2026-11-12T18:04:11Z",
+  "decision": null,
+  "decided_by": null,
+  "decided_at": null
+}
+```
+
+Still working:
+
+<!-- example: AISuggestion -->
+```json
+{
+  "id": 502,
+  "ticket_id": 43,
+  "status": "pending",
+  "status_reason": null,
+  "classification": null,
+  "resolution": null,
+  "model": null,
+  "prompt_version": null,
+  "created_at": "2026-11-12T18:05:00Z",
+  "decision": null,
+  "decided_by": null,
+  "decided_at": null
+}
+```
+
+Needs review (no matching KB doc, so no suggested fix):
+
+<!-- example: AISuggestion -->
+```json
+{
+  "id": 503,
+  "ticket_id": 44,
+  "status": "needs_review",
+  "status_reason": "no_relevant_sources",
+  "classification": {
+    "category": "other",
+    "priority": "medium",
+    "support_group": { "id": 2, "name": "Service Desk" },
+    "confidence": 0.58
+  },
+  "resolution": null,
+  "model": "claude-haiku",
+  "prompt_version": "classify-v1",
+  "created_at": "2026-11-12T18:06:30Z",
+  "decision": null,
+  "decided_by": null,
+  "decided_at": null
+}
+```
+
+Failed:
+
+<!-- example: AISuggestion -->
+```json
+{
+  "id": 504,
+  "ticket_id": 45,
+  "status": "failed",
+  "status_reason": "timed_out",
+  "classification": null,
+  "resolution": null,
+  "model": null,
+  "prompt_version": null,
+  "created_at": "2026-11-12T18:07:00Z",
+  "decision": null,
+  "decided_by": null,
+  "decided_at": null
+}
+```
+
+### `POST /tickets/{ticket_id}/ai-suggestion/accept`
+
+<!-- example: AcceptRequest -->
+```json
+{ "suggestion_id": 501 }
+```
+
+`200` returns the updated suggestion, with the decision recorded:
+
+<!-- example: AISuggestion -->
+```json
+{
+  "id": 501,
+  "ticket_id": 42,
+  "status": "ready",
+  "status_reason": null,
+  "classification": {
+    "category": "network",
+    "priority": "high",
+    "support_group": { "id": 1, "name": "Network Ops" },
+    "confidence": 0.91
+  },
+  "resolution": null,
+  "model": "claude-haiku",
+  "prompt_version": "classify-v1",
+  "created_at": "2026-11-12T18:04:11Z",
+  "decision": "accepted",
+  "decided_by": 7,
+  "decided_at": "2026-11-12T18:10:42Z"
+}
+```
+
+### `POST /tickets/{ticket_id}/ai-suggestion/override`
+
+<!-- example: OverrideRequest -->
+```json
+{
+  "suggestion_id": 501,
+  "category": "access",
+  "priority": "critical",
+  "support_group_id": 4,
+  "note": "Account is locked for the whole sales team, not a VPN issue."
+}
+```
+
+`200` returns the updated suggestion with `"decision": "overridden"`. The suggestion keeps the AI's original values, so the audit log shows what the AI said and what the agent chose.
+
+### Rules for accept and override
+
+| Response | When |
+|---|---|
+| `409 Conflict` | `suggestion_id` isn't the ticket's latest suggestion, **or** the ticket's category, priority or group was changed after the suggestion was created (stale) |
+| `409 Conflict` | The suggestion already has a decision (prevents double clicks and duplicate audit entries) |
+| `409 Conflict` | The suggestion is `pending` or `failed` |
+| `422` | A value outside the shared lists, or a `note` longer than 500 characters |
+
+Every accept and override writes an audit-log entry with the AI values, the agent's values, `model`, `prompt_version` and who decided.
+
+### `POST /kb/suggest`
+
+Self-service answers while an employee types a new ticket. Searches **only `public` KB documents**, so internal agent notes are never shown to employees.
+
+<!-- example: SelfServiceRequest -->
+```json
+{ "text": "VPN keeps saying authentication failed since I changed my password" }
+```
+
+`200` with an answer:
+
+<!-- example: SelfServiceAnswer -->
+```json
+{
+  "answer": "Sign out of the VPN app and sign in again with your new password, then approve the MFA prompt.",
+  "sources": [
+    { "doc_id": "KB-0001", "title": "VPN not connecting", "section": "Fix", "score": 0.72 }
+  ],
+  "status_reason": null
+}
+```
+
+`200` when nothing relevant is found (the UI should just let the employee submit the ticket):
+
+<!-- example: SelfServiceAnswer -->
+```json
+{
+  "answer": null,
+  "sources": [],
+  "status_reason": "no_relevant_sources"
+}
+```
+
+`text` must be 10 to 2000 characters (`422` otherwise).
+
+---
+
+## Notes for the team
+
+- **Juilee:** build the TypeScript types and MSW mocks from the examples above. Swagger at `/docs` will show the same models once the endpoints exist.
+- **Navaneeth:** please import the categories and priorities from `backend/app/taxonomy.py` for the ticket models and seed data. The stale check needs to know when a ticket's category, priority or group last changed (for example an `updated_at` column or the status history).
+- **SLA times** (resolution): critical 4 h, high 8 h, medium 24 h, low 72 h, as in the frontend mock and KB-0020. `sla_policies` seed data should use the same.

@@ -10,7 +10,7 @@ import { API_BASE_URL } from '../config'
 import { db } from './db'
 
 const TICKET_TYPES = ['incident', 'request']
-const CATEGORIES = ['access', 'software', 'hardware', 'network', 'email', 'cloud', 'other']
+const CATEGORIES = ['access', 'software', 'hardware', 'network', 'email', 'cloud', 'security', 'other']
 const PRIORITIES = ['low', 'medium', 'high', 'critical']
 
 function url(path: string): string {

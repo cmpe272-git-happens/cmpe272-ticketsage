@@ -2,7 +2,7 @@
 id: KB-0010
 title: Email and Outlook issues
 type: guide
-category: Email & Collaboration
+category: email
 support_group: Service Desk
 keywords: email, outlook, not syncing, mailbox full, can't send, missing emails, calendar
 owner: Service Desk
