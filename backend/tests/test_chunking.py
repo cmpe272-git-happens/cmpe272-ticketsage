@@ -8,7 +8,7 @@ SAMPLE = """---
 id: KB-9999
 title: Sample doc
 type: guide
-category: Network
+category: network
 support_group: Network Ops
 keywords: vpn, remote access
 owner: Network Ops
@@ -37,7 +37,7 @@ def test_parse_document_reads_front_matter():
     assert doc.doc_id == "KB-9999"
     assert doc.title == "Sample doc"
     assert doc.source_type == "guide"
-    assert doc.category == "Network"
+    assert doc.category == "network"
     assert doc.support_group == "Network Ops"
     assert doc.keywords == ("vpn", "remote access")
     assert doc.body.startswith("# Sample doc")
@@ -61,6 +61,12 @@ def test_parse_document_requires_fields():
 def test_parse_document_rejects_unknown_type():
     with pytest.raises(ValueError, match="Unknown document type"):
         parse_document(SAMPLE.replace("type: guide", "type: blog"))
+
+
+@pytest.mark.parametrize("category", ["Network", "finance", "Email & Collaboration"])
+def test_parse_document_rejects_category_outside_shared_list(category):
+    with pytest.raises(ValueError, match="Unknown category"):
+        parse_document(SAMPLE.replace("category: network", f"category: {category}"))
 
 
 def test_chunk_document_splits_by_section():

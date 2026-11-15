@@ -2,7 +2,7 @@
 id: KB-0018
 title: Lost or stolen device policy
 type: policy
-category: Security
+category: security
 support_group: Service Desk
 keywords: lost laptop, stolen laptop, lost phone, stolen phone, device wipe, theft
 owner: Service Desk
@@ -21,7 +21,7 @@ Protect company data when a laptop or phone with company access is lost or stole
 - If the device was stolen, file a police report and keep the report number.
 
 ## Who approves
-No approval is needed to report. **Service Desk** handles it as a **P1 (Critical)** ticket.
+No approval is needed to report. **Service Desk** handles it as a **Critical** ticket.
 A replacement laptop needs manager approval (see KB-0019).
 
 ## How to request
