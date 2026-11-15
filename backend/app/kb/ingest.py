@@ -1,15 +1,17 @@
 """Load KB markdown files, chunk and embed them, and store them in Postgres.
 
 Safe to re-run: each document is updated in place and its chunks are replaced.
+Documents are never deleted unless you pass --prune.
 
 Usage (from backend/):
     python -m app.kb.ingest                    # ingest the repo's kb/ folder
+    python -m app.kb.ingest --prune            # also remove docs deleted or renamed in kb/
     python -m app.kb.ingest --query "VPN fails after password change"
     python -m app.kb.ingest --create-tables    # dev only, until the Alembic migration exists
 """
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,6 +24,10 @@ from app.kb.chunking import ParsedDocument, chunk_document, load_kb
 from app.kb.embeddings import Embedder, SentenceTransformerEmbedder
 from app.kb.search import search_kb
 from app.models.kb import EMBEDDING_DIM, KBChunk, KBDocument
+
+# Source types that come from markdown files in kb/. Only these are pruned, so documents
+# added another way (e.g. resolved tickets from the feedback loop) are never removed.
+FILE_SOURCE_TYPES = ("guide", "policy")
 
 
 @dataclass(frozen=True)
@@ -89,6 +95,36 @@ def ingest_documents(
     return IngestStats(documents=len(docs), chunks=total_chunks)
 
 
+def prune_documents(
+    session: Session,
+    keep_doc_keys: Collection[str],
+    source_types: Collection[str] = FILE_SOURCE_TYPES,
+) -> list[str]:
+    """Delete documents of ``source_types`` whose key is not in ``keep_doc_keys``.
+
+    Their chunks are removed by the database (ON DELETE CASCADE). The caller commits.
+    Returns the deleted document keys, sorted.
+
+    Raises:
+        ValueError: if ``keep_doc_keys`` is empty. That usually means a wrong --kb-dir,
+            and pruning would delete the whole knowledge base.
+    """
+    if not keep_doc_keys:
+        raise ValueError("Refusing to prune: no documents were loaded (check --kb-dir)")
+    stale = sorted(
+        session.scalars(
+            select(KBDocument.doc_key).where(
+                KBDocument.source_type.in_(source_types),
+                KBDocument.doc_key.not_in(keep_doc_keys),
+            )
+        )
+    )
+    if stale:
+        session.execute(delete(KBDocument).where(KBDocument.doc_key.in_(stale)))
+        session.flush()
+    return stale
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Ingest the knowledge base into Postgres.")
     parser.add_argument("--kb-dir", type=Path, default=None, help="Folder with KB markdown files")
@@ -96,6 +132,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--create-tables",
         action="store_true",
         help="Dev only: create the KB tables without Alembic",
+    )
+    parser.add_argument(
+        "--prune",
+        action="store_true",
+        help="Also remove guide/policy docs that are no longer in the KB folder",
     )
     parser.add_argument("--query", help="After ingesting, print the top 5 matches for this text")
     args = parser.parse_args(argv)
@@ -108,8 +149,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.create_tables:
             create_kb_tables(session.connection())
         stats = ingest_documents(session, docs, embedder)
+        pruned = prune_documents(session, {doc.doc_id for doc in docs}) if args.prune else []
         session.commit()
         print(f"Ingested {stats.documents} documents ({stats.chunks} chunks) from {kb_dir}")
+        if args.prune:
+            print(f"Pruned {len(pruned)} documents" + (f": {', '.join(pruned)}" if pruned else ""))
 
         if args.query:
             print(f"\nTop matches for: {args.query}")

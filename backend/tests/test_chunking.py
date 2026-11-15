@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from app.kb.chunking import chunk_document, load_kb, parse_document
+from app.taxonomy import TicketCategory
 
 SAMPLE = """---
 id: KB-9999
@@ -69,6 +70,20 @@ def test_parse_document_rejects_category_outside_shared_list(category):
         parse_document(SAMPLE.replace("category: network", f"category: {category}"))
 
 
+def test_parse_document_audience_defaults_to_everyone():
+    assert parse_document(SAMPLE).audience == "everyone"
+
+
+def test_parse_document_reads_agents_audience():
+    doc = parse_document(SAMPLE.replace("type: guide", "type: guide\naudience: agents"))
+    assert doc.audience == "agents"
+
+
+def test_parse_document_rejects_unknown_audience():
+    with pytest.raises(ValueError, match="Unknown audience"):
+        parse_document(SAMPLE.replace("type: guide", "type: guide\naudience: managers"))
+
+
 def test_chunk_document_splits_by_section():
     chunks = chunk_document(parse_document(SAMPLE))
 
@@ -92,6 +107,13 @@ def test_load_kb_rejects_duplicate_ids(tmp_path):
         load_kb(tmp_path)
 
 
+def test_load_kb_skips_readme(tmp_path):
+    (tmp_path / "README.md").write_text("# How to write KB docs\n")
+    (tmp_path / "a.md").write_text(SAMPLE)
+
+    assert [doc.doc_id for doc in load_kb(tmp_path)] == ["KB-9999"]
+
+
 @pytest.mark.skipif(
     not REPO_KB_DIR.is_dir() or not any(REPO_KB_DIR.rglob("*.md")),
     reason="repo kb/ folder has no docs",
@@ -106,3 +128,17 @@ def test_repo_kb_documents_all_parse_and_chunk():
         # Rough guard for the 256-token model limit (~1 token per 0.75 words)
         longest = max(len(c.content.split()) for c in chunks)
         assert longest < 190, f"{doc.doc_id} has a chunk of {longest} words"
+
+
+@pytest.mark.skipif(
+    not REPO_KB_DIR.is_dir() or not any(REPO_KB_DIR.rglob("*.md")),
+    reason="repo kb/ folder has no docs",
+)
+def test_repo_kb_covers_every_category_and_both_audiences():
+    docs = load_kb(REPO_KB_DIR)
+
+    for category in TicketCategory:
+        count = sum(doc.category == category for doc in docs)
+        assert count >= 3, f"category {category} has only {count} docs (need at least 3)"
+    assert any(doc.audience == "agents" for doc in docs), "no agents-only docs"
+    assert any(doc.audience == "everyone" for doc in docs), "no docs for everyone"
