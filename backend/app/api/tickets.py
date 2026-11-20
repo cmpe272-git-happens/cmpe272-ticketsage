@@ -1,0 +1,129 @@
+from datetime import UTC, datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.schemas import CommentCreate, CommentResponse, GroupResponse, TicketCreate, TicketResponse, TicketUpdate
+from app.db import get_db
+from app.events import EventType
+from app.events.publisher import PublishError, publish
+from app.models.core import SLAPolicy, SupportGroup, Ticket, TicketComment, User
+from app.security import current_user, require_roles
+from app.services.tickets import audit, change_status
+
+router = APIRouter(prefix="/tickets", tags=["tickets"])
+
+
+def emit(event_type: EventType, ticket: Ticket, actor_id: int, data: dict | None = None) -> None:
+    try:
+        publish(event_type, {"ticket_id": ticket.id, "actor_id": actor_id, "data": data or {}})
+    except PublishError:
+        # Persistence is the source of truth; an unavailable queue must not make the API unusable.
+        pass
+
+
+def can_view(ticket: Ticket, user: User) -> bool:
+    return user.role in {"agent", "admin"} or ticket.requester_id == user.id
+
+
+@router.post("", response_model=TicketResponse, status_code=status.HTTP_201_CREATED)
+def create_ticket(request: TicketCreate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> Ticket:
+    policy = db.scalar(select(SLAPolicy).where(SLAPolicy.priority == request.priority)) if request.priority else None
+    due_at = datetime.now(UTC) + timedelta(minutes=policy.resolution_minutes) if policy else None
+    ticket = Ticket(
+        number="PENDING", type=request.type, title=request.title.strip(), description=request.description.strip(),
+        category=request.category, priority=request.priority, requester_id=user.id, sla_due_at=due_at,
+    )
+    db.add(ticket)
+    db.flush()
+    ticket.number = f"{'INC' if ticket.type == 'incident' else 'REQ'}-{1000 + ticket.id}"
+    audit(db, user.id, "ticket.created", ticket.id, {"number": ticket.number})
+    db.commit()
+    db.refresh(ticket)
+    emit(EventType.TICKET_CREATED, ticket, user.id, {"title": ticket.title, "type": ticket.type})
+    return ticket
+
+
+@router.get("/groups", response_model=list[GroupResponse])
+def list_groups(db: Session = Depends(get_db), _: User = Depends(current_user)) -> list[SupportGroup]:
+    return list(db.scalars(select(SupportGroup).order_by(SupportGroup.name)))
+
+
+@router.get("", response_model=list[TicketResponse])
+def list_tickets(
+    mine: bool = Query(False), db: Session = Depends(get_db), user: User = Depends(current_user)
+) -> list[Ticket]:
+    query = select(Ticket).order_by(Ticket.created_at.desc(), Ticket.id.desc())
+    if mine or user.role == "employee":
+        query = query.where(Ticket.requester_id == user.id)
+    return list(db.scalars(query))
+
+@router.get("/queues/{group_id}", response_model=list[TicketResponse])
+def queue(group_id: int, db: Session = Depends(get_db), _: User = Depends(require_roles("agent", "admin"))) -> list[Ticket]:
+    return list(db.scalars(select(Ticket).where(Ticket.group_id == group_id, Ticket.status.not_in(("closed", "resolved"))).order_by(Ticket.created_at)))
+
+
+@router.get("/{ticket_id}", response_model=TicketResponse)
+def get_ticket(ticket_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)) -> Ticket:
+    ticket = db.get(Ticket, ticket_id)
+    if ticket is None or not can_view(ticket, user):
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    return ticket
+
+
+@router.patch("/{ticket_id}", response_model=TicketResponse)
+def update_ticket(ticket_id: int, request: TicketUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> Ticket:
+    ticket = db.get(Ticket, ticket_id)
+    if ticket is None or not can_view(ticket, user):
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    if user.role == "employee" and ticket.requester_id != user.id:
+        raise HTTPException(status_code=403, detail="Insufficient role")
+    changes = request.model_dump(exclude_unset=True)
+    if "status" in changes and changes["status"] is not None:
+        change_status(db, ticket, changes.pop("status"), user.id)
+    if "assignee_id" in changes or "group_id" in changes:
+        if user.role not in {"agent", "admin"}:
+            raise HTTPException(status_code=403, detail="Only agents can assign tickets")
+        if "assignee_id" in changes:
+            ticket.assignee_id = changes.pop("assignee_id")
+        if "group_id" in changes:
+            ticket.group_id = changes.pop("group_id")
+        audit(db, user.id, "ticket.assigned", ticket.id, {"assignee_id": ticket.assignee_id, "group_id": ticket.group_id})
+    for field, value in changes.items():
+        setattr(ticket, field, value)
+    audit(db, user.id, "ticket.updated", ticket.id, {"fields": list(request.model_dump(exclude_unset=True))})
+    db.commit()
+    db.refresh(ticket)
+    if ticket.assignee_id or ticket.group_id:
+        emit(EventType.TICKET_ASSIGNED, ticket, user.id, {"assignee_id": ticket.assignee_id, "group_id": ticket.group_id})
+    if request.status:
+        event = EventType.TICKET_CLOSED if request.status.value == "closed" else EventType.TICKET_RESOLVED if request.status.value == "resolved" else EventType.TICKET_STATUS_CHANGED
+        emit(event, ticket, user.id, {"status": request.status.value})
+    return ticket
+
+
+@router.post("/{ticket_id}/comments", response_model=CommentResponse, status_code=status.HTTP_201_CREATED)
+def add_comment(ticket_id: int, request: CommentCreate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> TicketComment:
+    ticket = db.get(Ticket, ticket_id)
+    if ticket is None or not can_view(ticket, user):
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    comment = TicketComment(ticket_id=ticket_id, author_id=user.id, body=request.body.strip(), is_internal=request.is_internal)
+    db.add(comment)
+    audit(db, user.id, "ticket.comment_added", ticket_id, {"comment_id": comment.id})
+    db.commit()
+    db.refresh(comment)
+    emit(EventType.COMMENT_ADDED, ticket, user.id, {"comment_id": comment.id})
+    return comment
+
+
+@router.get("/{ticket_id}/comments", response_model=list[CommentResponse])
+def list_comments(ticket_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)) -> list[TicketComment]:
+    ticket = db.get(Ticket, ticket_id)
+    if ticket is None or not can_view(ticket, user):
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    query = select(TicketComment).where(TicketComment.ticket_id == ticket_id).order_by(TicketComment.created_at)
+    return list(db.scalars(query))
+
+# End of ticket API routes.
+

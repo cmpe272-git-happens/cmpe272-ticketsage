@@ -1,0 +1,85 @@
+"""Pydantic request and response schemas for the core API."""
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.taxonomy import TicketCategory, TicketPriority, TicketStatus, TicketType
+
+
+class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    email: str
+    role: str
+    group_id: int | None
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str = Field(min_length=1)
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
+
+
+class TicketCreate(BaseModel):
+    type: TicketType
+    title: str = Field(min_length=3, max_length=200)
+    description: str = Field(min_length=3, max_length=10000)
+    category: TicketCategory | None = None
+    priority: TicketPriority | None = None
+
+
+class TicketUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=3, max_length=200)
+    description: str | None = Field(default=None, min_length=3, max_length=10000)
+    category: TicketCategory | None = None
+    priority: TicketPriority | None = None
+    status: TicketStatus | None = None
+    assignee_id: int | None = None
+    group_id: int | None = None
+
+
+class TicketResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    number: str
+    type: TicketType
+    title: str
+    description: str
+    category: TicketCategory | None
+    priority: TicketPriority | None
+    status: TicketStatus
+    requester_id: int
+    assignee_id: int | None
+    group_id: int | None
+    sla_due_at: datetime | None
+    created_at: datetime
+    resolved_at: datetime | None
+    closed_at: datetime | None
+
+
+class CommentCreate(BaseModel):
+    body: str = Field(min_length=1, max_length=5000)
+    is_internal: bool = False
+
+
+class CommentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    ticket_id: int
+    author_id: int
+    body: str
+    is_internal: bool
+    created_at: datetime
+
+
+class GroupResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
