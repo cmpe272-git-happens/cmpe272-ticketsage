@@ -1,0 +1,47 @@
+# TicketSage REST API
+
+The API is served by FastAPI at `http://localhost:8000`; interactive OpenAPI docs are at `/docs`. JSON fields use `snake_case`. Protected endpoints require `Authorization: Bearer <access_token>`.
+
+## Authentication
+
+`POST /auth/login`
+
+```json
+{"email":"employee1@ticketsage.local","password":"ticketsage"}
+```
+
+Returns `200` with `{ "access_token": "...", "token_type": "bearer", "user": User }`. Invalid credentials return `401`. `GET /auth/me` returns the signed-in `User`.
+
+## Ticket model
+
+```json
+{
+  "id": 1, "number": "INC-1001", "type": "incident",
+  "title": "VPN is unavailable", "description": "VPN fails after login",
+  "category": "network", "priority": "high", "status": "new",
+  "requester_id": 1, "assignee_id": null, "group_id": null,
+  "sla_due_at": "2026-11-19T20:00:00Z", "created_at": "2026-11-19T18:00:00Z",
+  "resolved_at": null, "closed_at": null
+}
+```
+
+`type` is `incident` or `request`; category is `access`, `software`, `hardware`, `network`, `email`, `cloud`, `security` or `other`; priority is `low`, `medium`, `high` or `critical`; status is `new`, `assigned`, `in_progress`, `resolved`, `closed` or `escalated`.
+
+## Endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/tickets` | Employee creates a ticket. Returns `201 Ticket`. |
+| `GET` | `/tickets?mine=true` | List the current user's tickets. Agents/admins may omit `mine` for the full queue. |
+| `GET` | `/tickets/{id}` | Read a ticket the user owns or an agent/admin can access. |
+| `PATCH` | `/tickets/{id}` | Update fields. Agents/admins may assign tickets; status changes follow the lifecycle state machine. |
+| `POST` | `/tickets/{id}/comments` | Add `{ "body": "...", "is_internal": false }`. |
+| `GET` | `/tickets/{id}/comments` | List comments oldest first. |
+| `GET` | `/tickets/groups` | List support groups. |
+| `GET` | `/tickets/queues/{group_id}` | Agent/admin queue for a support group. |
+
+Validation errors use FastAPI's `422` response. Missing or inaccessible tickets return `404`; invalid lifecycle transitions return `409`; insufficient role returns `403`.
+
+## Seed accounts
+
+The seed command creates `employee1..3`, `agent1..3`, and `admin1..3` at `@ticketsage.local`, all with password `ticketsage`, plus four support groups and four SLA policies. Run `alembic upgrade head` followed by `python seed.py` from `backend/`.
