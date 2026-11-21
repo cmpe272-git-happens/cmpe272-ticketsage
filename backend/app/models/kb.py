@@ -31,12 +31,15 @@ class KBDocument(Base):
             "source_type IN ('guide', 'policy', 'resolved_ticket')",
             name="ck_kb_documents_source_type",
         ),
+        CheckConstraint("audience IN ('everyone', 'agents')", name="ck_kb_documents_audience"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     doc_key: Mapped[str] = mapped_column(String(32), unique=True)  # e.g. "KB-0001"
     title: Mapped[str] = mapped_column(String(200))
     source_type: Mapped[str] = mapped_column(String(20))
+    # "everyone" (employees too) or "agents" (agents and admins only). Enforced in search_kb().
+    audience: Mapped[str] = mapped_column(String(16))
     category: Mapped[str] = mapped_column(String(50))
     support_group: Mapped[str] = mapped_column(String(50))
     body: Mapped[str] = mapped_column(Text)
