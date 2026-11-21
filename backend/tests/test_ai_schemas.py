@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.ai import schemas
-from app.taxonomy import TicketCategory, TicketPriority, TicketType
+from app.taxonomy import Role, TicketCategory, TicketPriority, TicketType
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONTRACT_DOC = REPO_ROOT / "docs" / "ai-api.md"
@@ -61,6 +61,7 @@ def test_contract_doc_examples_match_models(model_name, example):
         (TicketCategory, "TicketCategory"),
         (TicketPriority, "TicketPriority"),
         (TicketType, "TicketType"),
+        (Role, "Role"),
     ],
 )
 def test_shared_values_match_frontend(enum, type_name):

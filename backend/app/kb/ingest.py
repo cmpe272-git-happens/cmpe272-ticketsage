@@ -33,6 +33,7 @@ from app.kb.resolved_tickets import (
 from app.kb.search import search_kb
 from app.models.kb import EMBEDDING_DIM, KBChunk, KBDocument
 from app.pii import mask_pii
+from app.taxonomy import Role
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +113,7 @@ def ingest_documents(
             session.add(record)
         record.title = doc.title
         record.source_type = doc.source_type
+        record.audience = doc.audience
         record.category = doc.category
         record.support_group = doc.support_group
         record.body = doc.body
@@ -181,6 +183,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Also remove docs and RT- tickets that are no longer in the KB folder",
     )
     parser.add_argument("--query", help="After ingesting, print the top 5 matches for this text")
+    parser.add_argument(
+        "--role",
+        choices=[role.value for role in Role],
+        default=Role.EMPLOYEE.value,
+        help="Role to search as with --query (default: employee)",
+    )
     args = parser.parse_args(argv)
 
     kb_dir = args.kb_dir or default_kb_dir()
@@ -211,8 +219,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Pruned {len(pruned)} documents" + (f": {', '.join(pruned)}" if pruned else ""))
 
         if args.query:
-            print(f"\nTop matches for: {args.query}")
-            for result in search_kb(session, args.query, embedder):
+            print(f"\nTop matches for: {args.query} (as {args.role})")
+            for result in search_kb(session, args.query, embedder, role=Role(args.role)):
                 print(f"  {result.score:.3f}  {result.doc_key}  {result.title} / {result.heading}")
     return 0
 
