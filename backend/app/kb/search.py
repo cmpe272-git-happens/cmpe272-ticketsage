@@ -6,6 +6,8 @@ The filter runs inside the database query, so hidden documents never reach the c
 or the LLM.
 """
 
+import logging
+import time
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -17,6 +19,8 @@ from app.models.kb import KBChunk, KBDocument
 from app.taxonomy import Role
 
 DEFAULT_TOP_K = 5
+
+logger = logging.getLogger(__name__)
 
 AUDIENCES_FOR_ROLE = MappingProxyType(
     {
@@ -71,6 +75,7 @@ def search_kb(
     if not query.strip():
         raise ValueError("query must not be empty")
 
+    started = time.perf_counter()
     # With the HNSW index, keep scanning until k rows pass the audience filter
     # (pgvector >= 0.8). Without this, a filtered search could return fewer results.
     session.execute(text("SET LOCAL hnsw.iterative_scan = strict_order"))
@@ -92,7 +97,7 @@ def search_kb(
         .order_by(distance)
         .limit(k)
     ).all()
-    return [
+    results = [
         SearchResult(
             doc_key=row.doc_key,
             title=row.title,
@@ -104,3 +109,13 @@ def search_kb(
         )
         for row in rows
     ]
+    # Never log the query: it can contain personal data. Counts and timings only.
+    logger.info(
+        "KB search as %s: %d of %d results, top score %.3f, %.0f ms",
+        Role(role).value,
+        len(results),
+        k,
+        results[0].score if results else 0.0,
+        (time.perf_counter() - started) * 1000,
+    )
+    return results
