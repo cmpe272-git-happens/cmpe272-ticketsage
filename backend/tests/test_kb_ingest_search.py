@@ -64,8 +64,10 @@ class FakeEmbedder:
 
     def __init__(self, dim: int = EMBEDDING_DIM) -> None:
         self.dim = dim
+        self.calls = 0
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        self.calls += 1
         vectors = []
         for text in texts:
             vector = [0.0] * self.dim
@@ -274,3 +276,39 @@ def test_ingest_stores_audience(session):
 
     audiences = dict(session.execute(select(KBDocument.doc_key, KBDocument.audience)).all())
     assert audiences == {"KB-9001": "everyone", "KB-9003": "agents", "RT-9001": "agents"}
+
+
+def test_unchanged_documents_are_not_re_embedded(session):
+    docs = [parse_document(VPN_DOC), parse_document(PRINTER_DOC)]
+    ingest_documents(session, docs, FakeEmbedder())
+    embedder = FakeEmbedder()
+
+    stats = ingest_documents(session, docs, embedder)
+
+    assert embedder.calls == 0
+    assert stats.skipped == 2
+    assert stats.chunks == 0
+    assert chunk_count(session) == 4  # nothing was deleted
+
+
+def test_changed_document_is_re_embedded_with_a_new_hash(session):
+    ingest_documents(session, [parse_document(VPN_DOC)], FakeEmbedder())
+    old_hash = session.scalar(select(KBDocument.content_hash))
+    embedder = FakeEmbedder()
+
+    changed = VPN_DOC.replace("Sign out of the VPN app", "Quit the VPN app")
+    stats = ingest_documents(session, [parse_document(changed)], embedder)
+
+    assert embedder.calls == 1
+    assert stats.skipped == 0
+    new_hash = session.scalar(select(KBDocument.content_hash))
+    assert new_hash != old_hash and len(new_hash) == 64
+
+
+def test_search_results_carry_the_document_version(session):
+    ingest_documents(session, [parse_document(VPN_DOC)], FakeEmbedder())
+    stored = session.scalar(select(KBDocument.content_hash))
+
+    [first, *_] = search_kb(session, "vpn", FakeEmbedder(), role="employee")
+
+    assert first.content_hash == stored

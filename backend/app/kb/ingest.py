@@ -1,6 +1,7 @@
 """Load KB markdown files and resolved tickets, mask PII, chunk, embed and store them.
 
-Safe to re-run: each document is updated in place and its chunks are replaced.
+Safe to re-run: unchanged documents are skipped (content hash); changed ones are
+updated in place and their chunks replaced.
 Documents are never deleted unless you pass --prune.
 
 Usage (from backend/):
@@ -12,6 +13,8 @@ Usage (from backend/):
 
 import argparse
 import dataclasses
+import hashlib
+import json
 import logging
 from collections import Counter
 from collections.abc import Collection, Sequence
@@ -47,6 +50,26 @@ class IngestStats:
     documents: int
     chunks: int
     masked: int = 0  # personal data or secrets replaced during ingestion
+    skipped: int = 0  # unchanged documents that didn't need re-embedding
+
+
+def content_hash(doc: ParsedDocument) -> str:
+    """SHA-256 of everything that ends up in the stored document and its chunks.
+
+    Any change to the text or its metadata changes the hash, so unchanged documents can be
+    skipped and AI citations can record exactly which version of a document they used.
+    """
+    fields = {
+        "title": doc.title,
+        "source_type": doc.source_type,
+        "audience": doc.audience,
+        "category": doc.category,
+        "support_group": doc.support_group,
+        "keywords": list(doc.keywords),
+        "body": doc.body,
+    }
+    payload = json.dumps(fields, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 def mask_document(doc: ParsedDocument) -> tuple[ParsedDocument, Counter[str]]:
@@ -96,18 +119,25 @@ def ingest_documents(
     """
     total_chunks = 0
     total_masked = 0
+    skipped = 0
     for original in docs:
         doc, masked_counts = mask_document(original)
         if masked_counts:
             # Counts only: never log the text itself.
             logger.warning("Masked personal data in %s: %s", doc.doc_id, dict(masked_counts))
             total_masked += sum(masked_counts.values())
+
+        doc_hash = content_hash(doc)
+        record = session.scalar(select(KBDocument).where(KBDocument.doc_key == doc.doc_id))
+        if record is not None and record.content_hash == doc_hash:
+            skipped += 1
+            continue
+
         chunks = chunk_document(doc)
         vectors = embedder.embed([chunk.content for chunk in chunks])
         if any(len(vector) != EMBEDDING_DIM for vector in vectors):
             raise ValueError(f"{doc.doc_id}: embeddings must have {EMBEDDING_DIM} dimensions")
 
-        record = session.scalar(select(KBDocument).where(KBDocument.doc_key == doc.doc_id))
         if record is None:
             record = KBDocument(doc_key=doc.doc_id)
             session.add(record)
@@ -117,6 +147,7 @@ def ingest_documents(
         record.category = doc.category
         record.support_group = doc.support_group
         record.body = doc.body
+        record.content_hash = doc_hash
         session.flush()  # assigns record.id for new documents
 
         session.execute(delete(KBChunk).where(KBChunk.document_id == record.id))
@@ -133,7 +164,9 @@ def ingest_documents(
         total_chunks += len(chunks)
 
     session.flush()
-    return IngestStats(documents=len(docs), chunks=total_chunks, masked=total_masked)
+    return IngestStats(
+        documents=len(docs), chunks=total_chunks, masked=total_masked, skipped=skipped
+    )
 
 
 def prune_documents(
@@ -213,7 +246,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         session.commit()
         print(
             f"Ingested {len(docs)} documents and {len(tickets)} resolved tickets "
-            f"({stats.chunks} chunks) from {kb_dir}; masked {stats.masked} personal data values"
+            f"({stats.chunks} chunks re-embedded, {stats.skipped} unchanged) from {kb_dir}; "
+            f"masked {stats.masked} personal data values"
         )
         if args.prune:
             print(f"Pruned {len(pruned)} documents" + (f": {', '.join(pruned)}" if pruned else ""))

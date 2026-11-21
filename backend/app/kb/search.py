@@ -37,6 +37,7 @@ class SearchResult:
     content: str
     score: float
     audience: str
+    content_hash: str  # version of the document, for citations
 
 
 def audiences_for(role: Role | str) -> tuple[str, ...]:
@@ -81,6 +82,7 @@ def search_kb(
             KBDocument.doc_key,
             KBDocument.title,
             KBDocument.audience,
+            KBDocument.content_hash,
             KBChunk.heading,
             KBChunk.content,
             distance,
@@ -98,6 +100,7 @@ def search_kb(
             content=row.content,
             score=1.0 - row.distance,
             audience=row.audience,
+            content_hash=row.content_hash,
         )
         for row in rows
     ]
