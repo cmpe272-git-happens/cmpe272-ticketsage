@@ -330,3 +330,14 @@ def test_new_embedding_model_re_embeds_unchanged_documents(session):
 
     assert upgraded.calls == 1 and stats.skipped == 0
     assert set(session.scalars(select(KBChunk.embedding_model))) == {"model-a@2"}
+
+
+def test_search_logs_counts_but_never_the_query(session, caplog):
+    ingest_documents(session, [parse_document(VPN_DOC)], FakeEmbedder())
+    query = "vpn broken for priya at home"
+
+    with caplog.at_level("INFO", logger="app.kb.search"):
+        search_kb(session, query, FakeEmbedder(), role="agent")
+
+    assert "KB search as agent" in caplog.text
+    assert query not in caplog.text and "priya" not in caplog.text

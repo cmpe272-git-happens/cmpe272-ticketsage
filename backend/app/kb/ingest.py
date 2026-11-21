@@ -16,6 +16,7 @@ import dataclasses
 import hashlib
 import json
 import logging
+import time
 from collections import Counter
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
@@ -38,7 +39,7 @@ from app.models.kb import EMBEDDING_DIM, KBChunk, KBDocument
 from app.pii import mask_pii
 from app.taxonomy import Role
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("app.kb.ingest")  # fixed name, also when run with -m
 
 # Source types that come from markdown files in kb/. Only these are pruned, so documents
 # added another way (e.g. resolved tickets from the feedback loop) are never removed.
@@ -230,7 +231,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Role to search as with --query (default: employee)",
     )
     args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=get_settings().log_level.upper(), format="%(levelname)s %(name)s: %(message)s"
+    )
 
+    started = time.perf_counter()
     kb_dir = args.kb_dir or default_kb_dir()
     docs = load_kb(kb_dir)
     tickets = [t.to_document() for t in load_resolved_tickets(kb_dir / RESOLVED_TICKETS_FILE)]
@@ -251,15 +256,23 @@ def main(argv: Sequence[str] | None = None) -> int:
                     key_prefix=FILE_TICKET_PREFIX,
                 )
         session.commit()
-        print(
-            f"Ingested {len(docs)} documents and {len(tickets)} resolved tickets "
-            f"({stats.chunks} chunks re-embedded, {stats.skipped} unchanged) from {kb_dir}; "
-            f"masked {stats.masked} personal data values"
+        # Counts and timings only; never document or query text.
+        logger.info(
+            "Ingested %d documents and %d resolved tickets from %s: %d chunks re-embedded, "
+            "%d unchanged, %d personal data values masked, %.1fs",
+            len(docs),
+            len(tickets),
+            kb_dir,
+            stats.chunks,
+            stats.skipped,
+            stats.masked,
+            time.perf_counter() - started,
         )
         if args.prune:
-            print(f"Pruned {len(pruned)} documents" + (f": {', '.join(pruned)}" if pruned else ""))
+            logger.info("Pruned %d documents: %s", len(pruned), ", ".join(pruned) or "none")
 
         if args.query:
+            # Interactive output for the person running the command, not a log line.
             print(f"\nTop matches for: {args.query} (as {args.role})")
             for result in search_kb(session, args.query, embedder, role=Role(args.role)):
                 print(f"  {result.score:.3f}  {result.doc_key}  {result.title} / {result.heading}")
