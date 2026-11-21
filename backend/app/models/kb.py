@@ -43,6 +43,8 @@ class KBDocument(Base):
     category: Mapped[str] = mapped_column(String(50))
     support_group: Mapped[str] = mapped_column(String(50))
     body: Mapped[str] = mapped_column(Text)
+    # SHA-256 of the stored content; identifies the document version cited by the AI.
+    content_hash: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
