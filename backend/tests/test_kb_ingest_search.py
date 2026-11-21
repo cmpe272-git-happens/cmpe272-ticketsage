@@ -62,9 +62,10 @@ Cancel the print queue and print again.
 class FakeEmbedder:
     """Deterministic bag-of-words embedder: texts sharing words get similar vectors."""
 
-    def __init__(self, dim: int = EMBEDDING_DIM) -> None:
+    def __init__(self, dim: int = EMBEDDING_DIM, model_id: str = "fake-embedder@1") -> None:
         self.dim = dim
         self.calls = 0
+        self.model_id = model_id
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         self.calls += 1
@@ -312,3 +313,20 @@ def test_search_results_carry_the_document_version(session):
     [first, *_] = search_kb(session, "vpn", FakeEmbedder(), role="employee")
 
     assert first.content_hash == stored
+
+
+def test_chunks_record_the_embedding_model(session):
+    ingest_documents(session, [parse_document(VPN_DOC)], FakeEmbedder(model_id="model-a@1"))
+
+    assert set(session.scalars(select(KBChunk.embedding_model))) == {"model-a@1"}
+
+
+def test_new_embedding_model_re_embeds_unchanged_documents(session):
+    docs = [parse_document(VPN_DOC)]
+    ingest_documents(session, docs, FakeEmbedder(model_id="model-a@1"))
+    upgraded = FakeEmbedder(model_id="model-a@2")
+
+    stats = ingest_documents(session, docs, upgraded)
+
+    assert upgraded.calls == 1 and stats.skipped == 0
+    assert set(session.scalars(select(KBChunk.embedding_model))) == {"model-a@2"}

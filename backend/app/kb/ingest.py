@@ -130,8 +130,14 @@ def ingest_documents(
         doc_hash = content_hash(doc)
         record = session.scalar(select(KBDocument).where(KBDocument.doc_key == doc.doc_id))
         if record is not None and record.content_hash == doc_hash:
-            skipped += 1
-            continue
+            stored_models = set(
+                session.scalars(
+                    select(KBChunk.embedding_model).where(KBChunk.document_id == record.id)
+                )
+            )
+            if stored_models == {embedder.model_id}:
+                skipped += 1
+                continue
 
         chunks = chunk_document(doc)
         vectors = embedder.embed([chunk.content for chunk in chunks])
@@ -158,6 +164,7 @@ def ingest_documents(
                 heading=chunk.heading,
                 content=chunk.content,
                 embedding=vector,
+                embedding_model=embedder.model_id,
             )
             for chunk, vector in zip(chunks, vectors, strict=True)
         )

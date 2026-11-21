@@ -74,3 +74,5 @@ class KBChunk(Base):
     heading: Mapped[str] = mapped_column(String(200))
     content: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))
+    # Model and version that produced the vector, e.g. "sentence-transformers/...@<revision>".
+    embedding_model: Mapped[str] = mapped_column(String(200))
