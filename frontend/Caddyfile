@@ -1,0 +1,18 @@
+# Caddy config for the production image (Dockerfile.prod).
+# SITE_ADDRESS is the public hostname, e.g. 54-12-34-56.sslip.io; Caddy gets a
+# Let's Encrypt certificate for it. Set SITE_ADDRESS=:80 to serve plain HTTP.
+{$SITE_ADDRESS::80} {
+	encode gzip
+
+	# The API, without the /api prefix (the backend runs with --root-path /api).
+	handle_path /api/* {
+		reverse_proxy backend:8000
+	}
+
+	# The single-page app: unknown paths fall back to index.html for client routing.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
