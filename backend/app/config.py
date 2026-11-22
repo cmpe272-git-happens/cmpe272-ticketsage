@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     # Attempts per publish (1 try + retries) and the first backoff delay in seconds.
     event_publish_attempts: int = 3
     event_publish_backoff_seconds: float = 0.2
+    # Notification worker: seconds each SQS long poll waits for messages (max 20).
+    notification_wait_seconds: int = 20
 
     @property
     def cors_origin_list(self) -> list[str]:
