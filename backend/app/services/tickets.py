@@ -19,6 +19,11 @@ ALLOWED_TRANSITIONS = {
 }
 
 
+def can_change_status(role: str) -> bool:
+    """Only support agents and admins may move a ticket through its lifecycle."""
+    return role in {"agent", "admin"}
+
+
 def audit(db: Session, actor_id: int | None, action: str, entity_id: int, details: dict) -> None:
     db.add(AuditLog(actor_id=actor_id, action=action, entity_type="ticket", entity_id=entity_id, details=json.dumps(details)))
 

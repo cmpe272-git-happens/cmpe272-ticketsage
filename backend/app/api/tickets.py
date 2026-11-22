@@ -10,7 +10,7 @@ from app.events import EventType
 from app.events.publisher import PublishError, publish
 from app.models.core import SLAPolicy, SupportGroup, Ticket, TicketComment, User
 from app.security import current_user, require_roles
-from app.services.tickets import audit, change_status
+from app.services.tickets import audit, can_change_status, change_status
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
 
@@ -81,6 +81,8 @@ def update_ticket(ticket_id: int, request: TicketUpdate, db: Session = Depends(g
         raise HTTPException(status_code=403, detail="Insufficient role")
     changes = request.model_dump(exclude_unset=True)
     if "status" in changes and changes["status"] is not None:
+        if not can_change_status(user.role):
+            raise HTTPException(status_code=403, detail="Only agents can change ticket status")
         change_status(db, ticket, changes.pop("status"), user.id)
     if "assignee_id" in changes or "group_id" in changes:
         if user.role not in {"agent", "admin"}:
