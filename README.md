@@ -136,6 +136,10 @@ npm run dev        # http://localhost:5173
 
 See [frontend/README.md](frontend/README.md) for scripts, the mock API and how to point it at the real backend.
 
+### Deploy to AWS
+
+One CloudFormation stack creates the EC2 instance, the SQS queues and an IAM role, and the same Compose stack runs on it behind Caddy with HTTPS. See [infra/aws/README.md](infra/aws/README.md).
+
 ### Run tests
 
 ```bash

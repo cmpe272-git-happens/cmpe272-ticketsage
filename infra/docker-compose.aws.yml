@@ -1,0 +1,75 @@
+# Production overrides for the AWS EC2 instance (see infra/aws/README.md). From the repo root:
+#   docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.aws.yml up -d --build
+#
+# Differences from local development:
+# - Real SQS: SQS_ENDPOINT_URL is empty and boto3 uses the EC2 instance role, so
+#   LocalStack is not started and no AWS keys are set.
+# - Code is baked into the images (no bind mounts, no --reload) and services restart.
+# - Postgres is not published on the host.
+# - The frontend is a static build served by Caddy on 80/443, with HTTPS for SITE_ADDRESS,
+#   and /api/* proxied to the backend.
+# Needs Docker Compose 2.24+ for !reset.
+
+x-aws-env: &aws-env
+  APP_ENV: production
+  SQS_ENDPOINT_URL: ""
+  AWS_ACCESS_KEY_ID: ""
+  AWS_SECRET_ACCESS_KEY: ""
+
+services:
+  db:
+    ports: !reset []
+    restart: unless-stopped
+
+  localstack:
+    # Only for local development; never started on AWS.
+    profiles: [local-only]
+
+  backend:
+    command: >-
+      uvicorn app.main:app --host 0.0.0.0 --port 8000
+      --root-path /api --proxy-headers --forwarded-allow-ips=*
+    environment:
+      <<: *aws-env
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (see infra/aws/README.md)}
+    ports: !reset []
+    volumes: !override
+      # Read-only KB for `python -m app.kb.ingest` (its default folder is /kb in the image).
+      - ../kb:/kb:ro
+    depends_on: !override
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  notification-worker:
+    environment: *aws-env
+    volumes: !reset []
+    depends_on: !override
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile.prod
+      args:
+        VITE_USE_MOCK_API: ${VITE_USE_MOCK_API:-true}
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env (see infra/aws/README.md)}
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes: !override
+      # Keeps the HTTPS certificate across restarts (Let's Encrypt rate-limits re-issuing).
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: !override
+      - backend
+    healthcheck: !reset {}
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

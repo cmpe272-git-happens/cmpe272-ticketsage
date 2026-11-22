@@ -1,0 +1,228 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  TicketSage demo environment (CMPE 272): one EC2 instance running Docker Compose,
+  the ticket-events SQS queue with its dead-letter queue, an IAM role scoped to them,
+  and an S3 bucket for nightly database backups. See infra/aws/README.md.
+
+Parameters:
+  InstanceType:
+    Type: String
+    Default: t3.medium
+    AllowedValues: [t3.medium, t3.large]
+    Description: >-
+      t3.medium (2 vCPU, 4 GiB) is the smallest size that fits Postgres, the backend
+      with the embedding model, the workers and Caddy.
+  SshCidr:
+    Type: String
+    Default: ""
+    Description: >-
+      Optional. Your IP as a /32 (e.g. 203.0.113.7/32) to open SSH on port 22. Leave
+      empty to keep SSH closed and use Session Manager (EC2 console, Connect) instead.
+  KeyName:
+    Type: String
+    Default: ""
+    Description: Optional. An existing EC2 key pair name, only needed for SSH.
+  QueueName:
+    Type: String
+    Default: ticket-events
+    Description: Must match SQS_QUEUE_NAME in the app's .env.
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Latest Amazon Linux 2023 AMI (resolved at deploy time).
+
+Conditions:
+  HasSshCidr: !Not [!Equals [!Ref SshCidr, ""]]
+  HasKeyName: !Not [!Equals [!Ref KeyName, ""]]
+
+Resources:
+  # --- Messaging (same settings as infra/localstack/init-sqs.sh) ---
+
+  TicketEventsDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${QueueName}-dlq"
+      MessageRetentionPeriod: 1209600 # 14 days, to inspect and replay failures
+
+  TicketEventsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Ref QueueName
+      VisibilityTimeout: 30
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt TicketEventsDLQ.Arn
+        maxReceiveCount: 3
+
+  # --- Backups ---
+
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-backups
+            Status: Enabled
+            ExpirationInDays: 14
+
+  # --- Permissions for the instance (no access keys anywhere) ---
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: TicketSage EC2 instance role (SQS, backups, Session Manager)
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        # Lets you open a shell from the EC2 console without SSH.
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: ticketsage-sqs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sqs:GetQueueUrl
+                  - sqs:GetQueueAttributes
+                  - sqs:SendMessage
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:ChangeMessageVisibility
+                Resource:
+                  - !GetAtt TicketEventsQueue.Arn
+                  - !GetAtt TicketEventsDLQ.Arn
+        - PolicyName: ticketsage-backups
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                Resource: !Sub "${BackupBucket.Arn}/*"
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt BackupBucket.Arn
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  # --- Network ---
+
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: TicketSage web (HTTP/HTTPS via Caddy) and optional SSH
+      SecurityGroupIngress:
+        - Description: HTTP (Caddy redirects to HTTPS and answers the certificate challenge)
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - Description: HTTPS
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - !If
+          - HasSshCidr
+          - Description: SSH from one address
+            IpProtocol: tcp
+            FromPort: 22
+            ToPort: 22
+            CidrIp: !Ref SshCidr
+          - !Ref AWS::NoValue
+
+  # --- Server ---
+
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions:
+          HttpTokens: required # IMDSv2 only
+          # 2 hops so containers (one network hop away) can read the role's credentials.
+          HttpPutResponseHopLimit: 2
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeSize: 30
+              VolumeType: gp3
+              Encrypted: true
+              DeleteOnTermination: true
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      KeyName: !If [HasKeyName, !Ref KeyName, !Ref AWS::NoValue]
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds: [!GetAtt WebSecurityGroup.GroupId]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      Tags:
+        - Key: Name
+          Value: ticketsage
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          # Runs once at first boot: Docker, the Compose and Buildx plugins, git, cron.
+          set -euxo pipefail
+          dnf install -y docker git cronie
+          systemctl enable --now docker crond
+          usermod -aG docker ec2-user
+          mkdir -p /usr/local/lib/docker/cli-plugins
+          curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose \
+            "https://github.com/docker/compose/releases/download/v2.39.1/docker-compose-linux-x86_64"
+          curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-buildx \
+            "https://github.com/docker/buildx/releases/download/v0.26.1/buildx-v0.26.1.linux-amd64"
+          chmod +x /usr/local/lib/docker/cli-plugins/docker-compose \
+            /usr/local/lib/docker/cli-plugins/docker-buildx
+          # Swap, so the first image build doesn't run out of memory.
+          fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+          echo "/swapfile swap swap defaults 0 0" >> /etc/fstab
+          touch /var/run/ticketsage-ready
+
+  # Keeps the same public address across stop/start, so the demo URL doesn't change.
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Instance
+
+Outputs:
+  PublicIp:
+    Description: The instance's fixed public IP
+    Value: !Ref ElasticIp
+  SiteAddress:
+    Description: Hostname for SITE_ADDRESS in .env (sslip.io maps it to the IP)
+    Value: !Join ["", [!Join ["-", !Split [".", !Ref ElasticIp]], ".sslip.io"]]
+  AppUrl:
+    Description: The app, once it is running
+    Value: !Join ["", ["https://", !Join ["-", !Split [".", !Ref ElasticIp]], ".sslip.io"]]
+  InstanceId:
+    Value: !Ref Instance
+  QueueUrl:
+    Value: !Ref TicketEventsQueue
+  DeadLetterQueueUrl:
+    Value: !Ref TicketEventsDLQ
+  BackupBucket:
+    Value: !Ref BackupBucket
