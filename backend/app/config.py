@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     log_level: str = "info"
     database_url: str = "postgresql+psycopg://ticketsage:ticketsage@localhost:5432/ticketsage"
     cors_origins: str = "http://localhost:5173"
+    jwt_secret: str = "change-me"
+    jwt_expires_minutes: int = 60
 
     # Knowledge base / RAG
     embedding_model: str = "all-MiniLM-L6-v2"
