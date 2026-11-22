@@ -86,6 +86,36 @@ Fields inside `data` may be added without bumping `schema_version`, so consumers
 3. **Delete the message only after it is handled.** If the handler fails, leave it; it becomes visible again after 30 seconds and moves to `ticket-events-dlq` after 3 failed receives.
 4. Check `schema_version` and send messages with an unknown version to the DLQ instead of guessing.
 
+## Notification worker
+
+`app.workers.notifications` is the first consumer. It long-polls `ticket-events`, writes one row per person to the `notifications` table, logs every event, and deletes the message only after the rows are committed. Docker Compose runs it as the `notification-worker` service.
+
+| Event | Who is notified | Message |
+|---|---|---|
+| `TicketCreated` | requester (`data.requester_id`, else `actor_id`) | We received your ticket #5 "VPN down". |
+| `TicketAssigned` | new assignee; requester | Ticket #5 was assigned to you. / Your ticket #5 was assigned to Network Ops. |
+| `TicketStatusChanged` | requester (skipped for `resolved` and `closed`, which have their own events) | Your ticket #5 is now in progress. |
+| `CommentAdded` | assignee; requester too unless `internal` is true; never the author | New comment on (your) ticket #5. |
+| `SLAWarning` / `SLABreached` | assignee | SLA warning: ticket #5 is due in 15 minutes. |
+| `TicketResolved` | requester | Your ticket #5 was resolved. Resolution: ... |
+| `TicketClosed` | requester | Your ticket #5 was closed. |
+
+- The person who caused an event is not notified about it, except for the `TicketCreated` confirmation.
+- Except for `TicketCreated`, the requester and assignee are read from the `tickets` table. Until that table exists (Week 1 task 12), those events are logged and deleted without notifying anyone.
+- `notifications` has a unique `(event_id, user_id)`, so a redelivered event never notifies anyone twice (rule 1 above).
+- Unreadable messages, unknown event types and unknown `schema_version`s are logged and left on the queue, so they reach `ticket-events-dlq` after 3 receives. Database errors are left too, so SQS retries them after the 30 second visibility timeout.
+- `user_id` and `ticket_id` have no foreign keys yet. The Alembic migration that adds `users` and `tickets` should add them.
+
+```bash
+# Follow the worker in Docker Compose
+docker compose -f infra/docker-compose.yml logs -f notification-worker
+
+# Or run it on your machine (from backend/, with db and localstack up)
+SQS_ENDPOINT_URL=http://localhost:4566 \
+DATABASE_URL=postgresql+psycopg://ticketsage:ticketsage@localhost:5432/ticketsage \
+python -m app.workers.notifications --create-tables
+```
+
 ## Trying it locally
 
 ```bash
@@ -101,4 +131,5 @@ docker compose -f infra/docker-compose.yml exec localstack \
 
 # Tests (the LocalStack tests are skipped when it isn't running)
 pytest tests/test_event_publisher.py tests/test_event_publisher_localstack.py
+pytest tests/test_notification_rules.py tests/test_notification_worker.py tests/test_notification_worker_localstack.py
 ```
