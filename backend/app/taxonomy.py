@@ -30,6 +30,15 @@ class TicketPriority(StrEnum):
     CRITICAL = "critical"
 
 
+class TicketStatus(StrEnum):
+    NEW = "new"
+    ASSIGNED = "assigned"
+    IN_PROGRESS = "in_progress"
+    RESOLVED = "resolved"
+    CLOSED = "closed"
+    ESCALATED = "escalated"
+
+
 class AISuggestionStatus(StrEnum):
     PENDING = "pending"  # AI is still working on it
     READY = "ready"  # suggestion available

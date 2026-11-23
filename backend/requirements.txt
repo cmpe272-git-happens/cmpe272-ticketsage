@@ -7,3 +7,4 @@ alembic>=1.14
 pgvector>=0.3
 sentence-transformers>=3.0
 boto3>=1.35
+PyJWT>=2.9
