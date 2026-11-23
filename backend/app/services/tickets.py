@@ -20,7 +20,15 @@ ALLOWED_TRANSITIONS = {
 
 
 def audit(db: Session, actor_id: int | None, action: str, entity_id: int, details: dict) -> None:
-    db.add(AuditLog(actor_id=actor_id, action=action, entity_type="ticket", entity_id=entity_id, details=json.dumps(details)))
+    db.add(
+        AuditLog(
+            actor_id=actor_id,
+            action=action,
+            entity_type="ticket",
+            entity_id=entity_id,
+            details=json.dumps(details),
+        )
+    )
 
 
 def change_status(db: Session, ticket: Ticket, new_status: TicketStatus, actor_id: int) -> None:
@@ -28,9 +36,15 @@ def change_status(db: Session, ticket: Ticket, new_status: TicketStatus, actor_i
     if new_status == current:
         return
     if new_status not in ALLOWED_TRANSITIONS[current]:
-        raise HTTPException(status_code=409, detail=f"Cannot transition from {current} to {new_status}")
+        raise HTTPException(
+            status_code=409, detail=f"Cannot transition from {current} to {new_status}"
+        )
     now = datetime.now(UTC)
-    db.add(TicketStatusHistory(ticket_id=ticket.id, from_status=current, to_status=new_status, changed_by=actor_id))
+    db.add(
+        TicketStatusHistory(
+            ticket_id=ticket.id, from_status=current, to_status=new_status, changed_by=actor_id
+        )
+    )
     ticket.status = new_status
     if new_status == TicketStatus.RESOLVED:
         ticket.resolved_at = now
