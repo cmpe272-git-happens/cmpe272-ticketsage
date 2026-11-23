@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet } from 'react-router'
 import { homePath, NAV_ITEMS } from '../auth/roles'
 import { useAuth } from '../auth/useAuth'
 import { ROLE_LABELS } from '../lib/labels'
+import { NotificationBell } from './NotificationBell'
 import { Button } from './ui/Button'
 
 function navLinkClass({ isActive }: { isActive: boolean }): string {
@@ -39,6 +40,7 @@ export function Layout() {
 
           {user && (
             <div className="flex items-center gap-3">
+              <NotificationBell />
               <div className="text-right leading-tight">
                 <p className="text-sm font-medium text-slate-900">{user.name}</p>
                 <p className="text-xs text-slate-500">{ROLE_LABELS[user.role]}</p>
