@@ -14,14 +14,14 @@ Browser ──HTTPS──▶ Caddy (frontend container, ports 80/443)
 
 | Created by the stack | Notes |
 |---|---|
-| EC2 `t3.medium`, Amazon Linux 2023, 30 GB gp3 | Docker, Compose and git installed at first boot, 2 GB swap |
+| EC2 `m7i-flex.large` (2 vCPU, 8 GiB), Amazon Linux 2023, 30 GB gp3 | Docker, Compose and git installed at first boot, 2 GB swap. Free Tier eligible, which accounts on the AWS **Free plan** require (t3.medium is rejected there) |
 | Elastic IP | Fixed address, so the URL survives stop/start |
 | Security group | 80 and 443 open; 22 only if you pass `SshCidr` |
 | SQS `ticket-events` + `ticket-events-dlq` | Same settings as LocalStack: 30 s visibility, DLQ after 3 receives, DLQ keeps 14 days |
 | IAM role on the instance | Only the two queues, the backup bucket and Session Manager. **No access keys anywhere** |
 | S3 backup bucket | Private, encrypted, deletes backups after 14 days |
 
-**Cost:** about $1 a day while the instance runs (t3.medium about $0.04/hour, plus disk and the public IP). SQS and S3 stay within pennies. Stop the instance between rehearsals to pay only for disk and the IP (about $0.20 a day).
+**Cost:** on the Free plan, usage comes out of the account's free credits. On a paid plan, m7i-flex.large is about $0.10/hour (about $2.50 a day) plus disk and the public IP; pass `InstanceType=t3.medium` there to halve it. SQS and S3 stay within pennies. Stop the instance between rehearsals to pay only for disk and the IP (about $0.20 a day).
 
 ## 1. Create the stack (once, about 5 minutes)
 
@@ -31,20 +31,20 @@ Who: someone with IAM permissions (the account admin), because the stack creates
 2. In CloudShell:
 
    ```bash
-   git clone https://github.com/cmpe272-git-happens/cmpe272-ticketsage.git
-   cd cmpe272-ticketsage
-
+   # The repo is private, so CloudShell can't clone it without credentials. Download
+   # infra/aws/ticketsage.yaml from GitHub ("Download raw file") and upload it with
+   # CloudShell's Actions → Upload file; it lands in the home folder.
    aws cloudformation deploy \
      --region us-west-2 \
      --stack-name ticketsage \
-     --template-file infra/aws/ticketsage.yaml \
+     --template-file ticketsage.yaml \
      --capabilities CAPABILITY_IAM
 
    aws cloudformation describe-stacks --region us-west-2 --stack-name ticketsage \
      --query "Stacks[0].Outputs" --output table
    ```
 
-   Optional parameters (add `--parameter-overrides Key=Value ...`): `InstanceType=t3.large`, `SshCidr=<your-ip>/32` and `KeyName=<key-pair>` if you want SSH instead of Session Manager.
+   Optional parameters (add `--parameter-overrides Key=Value ...`): `InstanceType=c7i-flex.large` (or `t3.medium` / `t3.large` on a paid plan), `SshCidr=<your-ip>/32` and `KeyName=<key-pair>` if you want SSH instead of Session Manager.
 
 3. Note the outputs: `PublicIp`, `SiteAddress` (e.g. `54-12-34-56.sslip.io`), `AppUrl`, `InstanceId` and `BackupBucket`.
 
@@ -57,10 +57,18 @@ Who: someone with IAM permissions (the account admin), because the stack creates
    ls /var/run/ticketsage-ready && docker compose version   # wait a minute after launch if missing
    ```
 
-2. Clone the repo and create `.env`:
+2. The repo is private, so give the instance a **read-only deploy key** (also used by the deploy workflow, #35):
 
    ```bash
-   git clone https://github.com/cmpe272-git-happens/cmpe272-ticketsage.git
+   ssh-keygen -t ed25519 -N "" -C ticketsage-ec2 -f ~/.ssh/id_ed25519
+   cat ~/.ssh/id_ed25519.pub
+   ```
+
+   Add the printed public key on GitHub: repo **Settings → Deploy keys → Add deploy key**, title `ticketsage-ec2`, leave "Allow write access" unchecked. Then clone over SSH and create `.env`:
+
+   ```bash
+   ssh-keyscan github.com >> ~/.ssh/known_hosts
+   git clone git@github.com:cmpe272-git-happens/cmpe272-ticketsage.git
    cd cmpe272-ticketsage
    cp .env.example .env
    ```
@@ -135,4 +143,5 @@ Run `infra/aws/backup-db.sh <BackupBucket>` once by hand to check it. Restore wi
 
 - **The site has no HTTPS certificate:** Caddy needs ports 80 and 443 open and the hostname to resolve to the instance. Check `dc logs frontend`. If sslip.io hits a Let's Encrypt limit, use `<ip-with-dashes>.nip.io` as `SITE_ADDRESS` (and in `CORS_ORIGINS`), then `dc up -d frontend`. `SITE_ADDRESS=:80` serves plain HTTP, but the mock API needs HTTPS, so the login page won't work on plain HTTP while `VITE_USE_MOCK_API=true`.
 - **Workers can't reach SQS (`NoCredentialsError`):** the containers read the role's credentials through the instance metadata service. The stack sets the hop limit to 2 for that; check with `aws ec2 describe-instances --instance-ids <InstanceId> --query "Reservations[0].Instances[0].MetadataOptions"`.
-- **The build runs out of memory:** the stack adds 2 GB swap. If it still fails, redeploy with `InstanceType=t3.large`.
+- **The build runs out of memory:** the stack adds 2 GB swap. If it still fails, use `m7i-flex.large` (8 GiB, the default) or `t3.large` on a paid plan.
+- **`The specified instance type is not eligible for Free Tier`:** the account is on the Free plan; use `m7i-flex.large` or `c7i-flex.large`. A failed first create leaves the stack in `ROLLBACK_COMPLETE`; delete it (`aws cloudformation delete-stack ...`) before deploying again.
