@@ -47,6 +47,8 @@ def upgrade():
         sa.Column("assignee_id", sa.Integer(), sa.ForeignKey("users.id")),
         sa.Column("group_id", sa.Integer(), sa.ForeignKey("support_groups.id")),
         sa.Column("sla_due_at", sa.DateTime(timezone=True)),
+        sa.Column("sla_warning_sent", sa.Boolean(), nullable=False, server_default=sa.false()),
+        sa.Column("sla_breached", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
