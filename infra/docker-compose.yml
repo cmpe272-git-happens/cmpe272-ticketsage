@@ -9,6 +9,8 @@
 # so the stack also starts on a fresh clone before .env exists.
 # SQS runs in LocalStack (http://localhost:4566); infra/localstack/init-sqs.sh
 # creates the ticket-events queue and its dead-letter queue on startup.
+# notification-worker consumes ticket-events and writes the notifications table;
+# follow it with: docker compose -f infra/docker-compose.yml logs -f notification-worker
 # If 5432 or 8000 is taken on your machine, set DB_HOST_PORT / BACKEND_HOST_PORT
 # in your shell, e.g. DB_HOST_PORT=5433 docker compose -f infra/docker-compose.yml up
 # The frontend must stay on 5173: it's the only origin the backend's CORS allows.
@@ -74,6 +76,23 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  # Turns ticket events into rows in the notifications table (docs/events.md).
+  # --create-tables is a dev stopgap until the Alembic migration exists.
+  notification-worker:
+    build: ../backend
+    <<: *env-files
+    command: python -m app.workers.notifications --create-tables
+    volumes:
+      - ../backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    restart: unless-stopped
+    # Let the current 20 s SQS long poll finish before Docker kills the worker.
+    stop_grace_period: 25s
 
   frontend:
     build: ../frontend
