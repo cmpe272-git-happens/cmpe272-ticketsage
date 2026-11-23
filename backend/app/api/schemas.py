@@ -94,3 +94,10 @@ class NotificationResponse(BaseModel):
     message: str
     read: bool
     created_at: datetime
+
+
+class StatsResponse(BaseModel):
+    by_status: dict[str, int]
+    by_priority: dict[str, int]
+    sla_breaches: int
+    ai_acceptance_rate: float
