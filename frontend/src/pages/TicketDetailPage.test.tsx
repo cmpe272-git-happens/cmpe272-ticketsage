@@ -19,8 +19,9 @@ describe('TicketDetailPage', () => {
     expect(detail('Assignee')).toHaveTextContent('Unassigned')
 
     await user.click(screen.getByRole('button', { name: 'Assign to me' }))
-    expect(await screen.findByRole('button', { name: 'Start work' })).toBeInTheDocument()
-    expect(detail('Assignee')).toHaveTextContent('You')
+    // Wait for the saved assignee itself: "Start work" is already on the page for a new ticket.
+    expect(await within(screen.getByRole('region', { name: 'Details' })).findByText('You')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start work' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Assign to me' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Start work' }))
