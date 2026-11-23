@@ -2,13 +2,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.schemas import (
     CommentCreate,
     CommentResponse,
     GroupResponse,
+    StatsResponse,
     TicketCreate,
     TicketResponse,
     TicketUpdate,
@@ -98,6 +99,29 @@ def queue(
             .where(Ticket.group_id == group_id, Ticket.status.not_in(("closed", "resolved")))
             .order_by(Ticket.created_at)
         )
+    )
+
+
+@router.get("/stats", response_model=StatsResponse)
+def stats(
+    db: Annotated[Session, Depends(get_db)],
+    _: Annotated[User, Depends(require_roles("admin"))],
+) -> StatsResponse:
+    status_rows = db.execute(select(Ticket.status, func.count()).group_by(Ticket.status))
+    priority_rows = db.execute(
+        select(Ticket.priority, func.count())
+        .where(Ticket.priority.is_not(None))
+        .group_by(Ticket.priority)
+    )
+    breached = (
+        db.scalar(select(func.count()).select_from(Ticket).where(Ticket.sla_breached.is_(True)))
+        or 0
+    )
+    return StatsResponse(
+        by_status={str(key): count for key, count in status_rows},
+        by_priority={str(key): count for key, count in priority_rows},
+        sla_breaches=breached,
+        ai_acceptance_rate=0.0,
     )
 
 
