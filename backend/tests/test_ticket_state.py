@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from app.services.tickets import ALLOWED_TRANSITIONS, change_status
+from app.services.tickets import ALLOWED_TRANSITIONS, can_change_status, change_status
 from app.taxonomy import TicketStatus
 
 
@@ -37,3 +37,9 @@ def test_invalid_status_change_is_rejected():
         change_status(
             FakeSession(), SimpleNamespace(id=7, status="closed"), TicketStatus.NEW, actor_id=2
         )
+
+
+def test_employees_cannot_change_ticket_status():
+    assert can_change_status("employee") is False
+    assert can_change_status("agent") is True
+    assert can_change_status("admin") is True
