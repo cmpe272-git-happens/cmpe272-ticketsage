@@ -58,7 +58,9 @@ that every category has at least 3 docs.
   190 words (a test checks this). The `Related` section isn't searched.
 - **Write the Symptoms the way employees describe them**, including the exact error text.
 - **No personal data or secrets**: no real names, emails, phone numbers, passwords or internal URLs.
-  The company in these docs is fictional.
+  The company in these docs is fictional. Ingestion masks anything it detects (see
+  [`docs/data-classification.md`](../docs/data-classification.md)), and a test fails if any
+  doc or resolved ticket contains detectable personal data.
 - **Our own words.** Public help pages may be used as reference only; list them in your PR so
   they can be cited in the report.
 - **Use `agents` for anything that would help someone attack an account** (identity

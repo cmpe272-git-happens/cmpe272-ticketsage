@@ -34,7 +34,9 @@ def test_valid_status_change_records_history_and_timestamps():
 
 def test_invalid_status_change_is_rejected():
     with pytest.raises(HTTPException, match="Cannot transition"):
-        change_status(FakeSession(), SimpleNamespace(id=7, status="closed"), TicketStatus.NEW, actor_id=2)
+        change_status(
+            FakeSession(), SimpleNamespace(id=7, status="closed"), TicketStatus.NEW, actor_id=2
+        )
 
 
 def test_employees_cannot_change_ticket_status():
