@@ -10,6 +10,7 @@ import type {
   AIResolution,
   AISuggestion,
   Comment,
+  Notification,
   OverrideRequest,
   Ticket,
   TicketCategory,
@@ -284,6 +285,62 @@ function seedSuggestions(): AISuggestion[] {
   ]
 }
 
+function seedNotifications(): Notification[] {
+  const seeds: Array<Omit<Notification, 'id'>> = [
+    {
+      user_id: 1,
+      ticket_id: 3,
+      message: 'Your ticket #3 was resolved.',
+      read: true,
+      created_at: ago(50 * HOUR),
+    },
+    {
+      user_id: 1,
+      ticket_id: 1,
+      message: 'We received your ticket #1 "VPN not connecting after password change".',
+      read: true,
+      created_at: ago(3 * HOUR),
+    },
+    { user_id: 4, ticket_id: 1, message: 'Ticket #1 was assigned to you.', read: true, created_at: ago(3 * HOUR) },
+    {
+      user_id: 4,
+      ticket_id: 1,
+      message: 'New comment on ticket #1.',
+      read: false,
+      created_at: ago(150 * MINUTE),
+    },
+    {
+      user_id: 1,
+      ticket_id: 1,
+      message: 'Your ticket #1 is now in progress.',
+      read: false,
+      created_at: ago(140 * MINUTE),
+    },
+    {
+      user_id: 1,
+      ticket_id: 1,
+      message: 'New comment on your ticket #1.',
+      read: false,
+      created_at: ago(1 * HOUR),
+    },
+    {
+      user_id: 2,
+      ticket_id: 4,
+      message: 'We received your ticket #4 "Laptop won\'t boot after the Windows update".',
+      read: false,
+      created_at: ago(30 * MINUTE),
+    },
+    {
+      user_id: 5,
+      ticket_id: 6,
+      message: 'SLA breached: ticket #6 is overdue by 120 minutes.',
+      read: false,
+      created_at: ago(2 * HOUR),
+    },
+  ]
+  return seeds.map((seed, index) => ({ ...seed, id: index + 1 }))
+}
+
 /** Stand-in for the LLM: keyword rules good enough to make the mock AI look plausible. */
 function guessClassification(ticket: Ticket): AIClassification {
   const text = `${ticket.title} ${ticket.description}`.toLowerCase()
@@ -311,11 +368,33 @@ function guessClassification(ticket: Ticket): AIClassification {
 let tickets = seedTickets()
 let comments = seedComments()
 let suggestions = seedSuggestions()
+let notifications = seedNotifications()
 /** When each pending suggestion becomes ready (mock AI latency). */
 let readyAt = new Map<number, number>()
 
 function nextId(rows: Array<{ id: number }>): number {
   return Math.max(0, ...rows.map((row) => row.id)) + 1
+}
+
+/**
+ * What the notification worker (backend/app/workers/notifications.py) writes for one event:
+ * each person gets at most one message, and the person who caused the event gets none.
+ * Pass actorId null for the "we received your ticket" confirmation the requester does get.
+ */
+function notify(ticket: Ticket, actorId: number | null, planned: Array<[number | null, string]>): void {
+  const notified = new Set<number>()
+  for (const [userId, message] of planned) {
+    if (userId === null || userId === actorId || notified.has(userId)) continue
+    notified.add(userId)
+    notifications.push({
+      id: nextId(notifications),
+      user_id: userId,
+      ticket_id: ticket.id,
+      message,
+      read: false,
+      created_at: new Date().toISOString(),
+    })
+  }
 }
 
 function viewableTicket(id: number, user: User): Ticket {
@@ -368,6 +447,7 @@ export const db = {
     tickets = seedTickets()
     comments = seedComments()
     suggestions = seedSuggestions()
+    notifications = seedNotifications()
     readyAt = new Map()
   },
 
@@ -446,6 +526,8 @@ export const db = {
       decided_at: null,
     })
     readyAt.set(suggestionId, Date.now() + AI_DELAY_MS)
+
+    notify(ticket, null, [[requester.id, `We received your ticket #${id} "${ticket.title}".`]])
     return ticket
   },
 
@@ -456,6 +538,7 @@ export const db = {
       throw new MockApiError(403, 'Insufficient role')
     }
     const { status, assignee_id, group_id, ...fields } = changes
+    const before = { status: ticket.status, assignee_id: ticket.assignee_id, group_id: ticket.group_id }
 
     if (status !== undefined && status !== ticket.status) {
       if (!isSupportStaff(user.role)) throw new MockApiError(403, 'Only agents can change ticket status')
@@ -472,6 +555,23 @@ export const db = {
       if (group_id !== undefined) ticket.group_id = group_id
     }
     Object.assign(ticket, fields)
+
+    // TicketAssigned, then TicketStatusChanged / TicketResolved / TicketClosed.
+    if (ticket.assignee_id !== before.assignee_id || ticket.group_id !== before.group_id) {
+      notify(ticket, user.id, [
+        [ticket.assignee_id, `Ticket #${id} was assigned to you.`],
+        [ticket.requester_id, `Your ticket #${id} was assigned to a support agent.`],
+      ])
+    }
+    if (ticket.status !== before.status) {
+      const outcome =
+        ticket.status === 'resolved'
+          ? `Your ticket #${id} was resolved.`
+          : ticket.status === 'closed'
+            ? `Your ticket #${id} was closed.`
+            : `Your ticket #${id} is now ${ticket.status.replace('_', ' ')}.`
+      notify(ticket, user.id, [[ticket.requester_id, outcome]])
+    }
     return ticket
   },
 
@@ -484,7 +584,7 @@ export const db = {
   },
 
   addComment(ticketId: number, body: string, isInternal: boolean, user: User): Comment {
-    viewableTicket(ticketId, user)
+    const ticket = viewableTicket(ticketId, user)
     const comment: Comment = {
       id: nextId(comments),
       ticket_id: ticketId,
@@ -494,7 +594,28 @@ export const db = {
       created_at: new Date().toISOString(),
     }
     comments.push(comment)
+    notify(ticket, user.id, [
+      [ticket.assignee_id, `New comment on ticket #${ticketId}.`],
+      // Internal notes never reach the requester.
+      [isInternal ? null : ticket.requester_id, `New comment on your ticket #${ticketId}.`],
+    ])
     return comment
+  },
+
+  /** The user's notifications, newest first. */
+  notificationsFor(user: User): Notification[] {
+    return notifications
+      .filter((notification) => notification.user_id === user.id)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+  },
+
+  markNotificationRead(id: number, user: User): Notification {
+    const notification = notifications.find((n) => n.id === id)
+    if (!notification || notification.user_id !== user.id) {
+      throw new MockApiError(404, 'Notification not found')
+    }
+    notification.read = true
+    return notification
   },
 
   stats(user: User): TicketStats {

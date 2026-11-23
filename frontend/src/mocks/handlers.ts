@@ -102,6 +102,13 @@ export const handlers = [
 
   http.get(url('/auth/me'), authed(({ user }) => HttpResponse.json(user))),
 
+  http.get(url('/notifications'), authed(({ user }) => HttpResponse.json(db.notificationsFor(user)))),
+
+  http.patch(
+    url('/notifications/:id/read'),
+    authed(({ params, user }) => HttpResponse.json(db.markNotificationRead(Number(params.id), user))),
+  ),
+
   // Fixed paths first, so they are not taken for a ticket id.
   http.get(url('/tickets/groups'), authed(() => HttpResponse.json(db.groups()))),
 
