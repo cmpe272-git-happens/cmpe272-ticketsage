@@ -18,9 +18,18 @@ class FakeSession:
 
 def test_sla_monitor_warns_once_at_eighty_percent(monkeypatch):
     created = datetime(2026, 11, 22, 10, tzinfo=UTC)
-    ticket = SimpleNamespace(id=1, status="new", created_at=created, sla_due_at=created + timedelta(hours=10), sla_warning_sent=False, sla_breached=False)
+    ticket = SimpleNamespace(
+        id=1,
+        status="new",
+        created_at=created,
+        sla_due_at=created + timedelta(hours=10),
+        sla_warning_sent=False,
+        sla_breached=False,
+    )
     events = []
-    monkeypatch.setattr("app.workers.sla_monitor.publish", lambda event, payload: events.append(event))
+    monkeypatch.setattr(
+        "app.workers.sla_monitor.publish", lambda event, payload: events.append(event)
+    )
 
     warnings, breaches = monitor_slas(FakeSession([ticket]), created + timedelta(hours=8))
 
@@ -31,9 +40,18 @@ def test_sla_monitor_warns_once_at_eighty_percent(monkeypatch):
 
 def test_sla_monitor_breaches_once_after_due(monkeypatch):
     created = datetime(2026, 11, 22, 10, tzinfo=UTC)
-    ticket = SimpleNamespace(id=1, status="new", created_at=created, sla_due_at=created + timedelta(hours=1), sla_warning_sent=False, sla_breached=False)
+    ticket = SimpleNamespace(
+        id=1,
+        status="new",
+        created_at=created,
+        sla_due_at=created + timedelta(hours=1),
+        sla_warning_sent=False,
+        sla_breached=False,
+    )
     events = []
-    monkeypatch.setattr("app.workers.sla_monitor.publish", lambda event, payload: events.append(event))
+    monkeypatch.setattr(
+        "app.workers.sla_monitor.publish", lambda event, payload: events.append(event)
+    )
 
     warnings, breaches = monitor_slas(FakeSession([ticket]), created + timedelta(hours=2))
 

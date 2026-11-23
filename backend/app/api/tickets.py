@@ -1,10 +1,19 @@
 from datetime import UTC, datetime, timedelta
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.schemas import CommentCreate, CommentResponse, GroupResponse, StatsResponse, TicketCreate, TicketResponse, TicketUpdate
+from app.api.schemas import (
+    CommentCreate,
+    CommentResponse,
+    GroupResponse,
+    StatsResponse,
+    TicketCreate,
+    TicketResponse,
+    TicketUpdate,
+)
 from app.db import get_db
 from app.events import EventType
 from app.events.publisher import PublishError, publish
@@ -28,12 +37,26 @@ def can_view(ticket: Ticket, user: User) -> bool:
 
 
 @router.post("", response_model=TicketResponse, status_code=status.HTTP_201_CREATED)
-def create_ticket(request: TicketCreate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> Ticket:
-    policy = db.scalar(select(SLAPolicy).where(SLAPolicy.priority == request.priority)) if request.priority else None
+def create_ticket(
+    request: TicketCreate,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(current_user)],
+) -> Ticket:
+    policy = (
+        db.scalar(select(SLAPolicy).where(SLAPolicy.priority == request.priority))
+        if request.priority
+        else None
+    )
     due_at = datetime.now(UTC) + timedelta(minutes=policy.resolution_minutes) if policy else None
     ticket = Ticket(
-        number="PENDING", type=request.type, title=request.title.strip(), description=request.description.strip(),
-        category=request.category, priority=request.priority, requester_id=user.id, sla_due_at=due_at,
+        number="PENDING",
+        type=request.type,
+        title=request.title.strip(),
+        description=request.description.strip(),
+        category=request.category,
+        priority=request.priority,
+        requester_id=user.id,
+        sla_due_at=due_at,
     )
     db.add(ticket)
     db.flush()
@@ -46,29 +69,54 @@ def create_ticket(request: TicketCreate, db: Session = Depends(get_db), user: Us
 
 
 @router.get("/groups", response_model=list[GroupResponse])
-def list_groups(db: Session = Depends(get_db), _: User = Depends(current_user)) -> list[SupportGroup]:
+def list_groups(
+    db: Annotated[Session, Depends(get_db)], _: Annotated[User, Depends(current_user)]
+) -> list[SupportGroup]:
     return list(db.scalars(select(SupportGroup).order_by(SupportGroup.name)))
 
 
 @router.get("", response_model=list[TicketResponse])
 def list_tickets(
-    mine: bool = Query(False), db: Session = Depends(get_db), user: User = Depends(current_user)
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(current_user)],
+    mine: Annotated[bool, Query()] = False,
 ) -> list[Ticket]:
     query = select(Ticket).order_by(Ticket.created_at.desc(), Ticket.id.desc())
     if mine or user.role == "employee":
         query = query.where(Ticket.requester_id == user.id)
     return list(db.scalars(query))
 
+
 @router.get("/queues/{group_id}", response_model=list[TicketResponse])
-def queue(group_id: int, db: Session = Depends(get_db), _: User = Depends(require_roles("agent", "admin"))) -> list[Ticket]:
-    return list(db.scalars(select(Ticket).where(Ticket.group_id == group_id, Ticket.status.not_in(("closed", "resolved"))).order_by(Ticket.created_at)))
+def queue(
+    group_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    _: Annotated[User, Depends(require_roles("agent", "admin"))],
+) -> list[Ticket]:
+    return list(
+        db.scalars(
+            select(Ticket)
+            .where(Ticket.group_id == group_id, Ticket.status.not_in(("closed", "resolved")))
+            .order_by(Ticket.created_at)
+        )
+    )
 
 
 @router.get("/stats", response_model=StatsResponse)
-def stats(db: Session = Depends(get_db), _: User = Depends(require_roles("admin"))) -> StatsResponse:
+def stats(
+    db: Annotated[Session, Depends(get_db)],
+    _: Annotated[User, Depends(require_roles("admin"))],
+) -> StatsResponse:
     status_rows = db.execute(select(Ticket.status, func.count()).group_by(Ticket.status))
-    priority_rows = db.execute(select(Ticket.priority, func.count()).where(Ticket.priority.is_not(None)).group_by(Ticket.priority))
-    breached = db.scalar(select(func.count()).select_from(Ticket).where(Ticket.sla_breached.is_(True))) or 0
+    priority_rows = db.execute(
+        select(Ticket.priority, func.count())
+        .where(Ticket.priority.is_not(None))
+        .group_by(Ticket.priority)
+    )
+    breached = (
+        db.scalar(select(func.count()).select_from(Ticket).where(Ticket.sla_breached.is_(True)))
+        or 0
+    )
     return StatsResponse(
         by_status={str(key): count for key, count in status_rows},
         by_priority={str(key): count for key, count in priority_rows},
@@ -78,7 +126,11 @@ def stats(db: Session = Depends(get_db), _: User = Depends(require_roles("admin"
 
 
 @router.get("/{ticket_id}", response_model=TicketResponse)
-def get_ticket(ticket_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)) -> Ticket:
+def get_ticket(
+    ticket_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(current_user)],
+) -> Ticket:
     ticket = db.get(Ticket, ticket_id)
     if ticket is None or not can_view(ticket, user):
         raise HTTPException(status_code=404, detail="Ticket not found")
@@ -86,7 +138,12 @@ def get_ticket(ticket_id: int, db: Session = Depends(get_db), user: User = Depen
 
 
 @router.patch("/{ticket_id}", response_model=TicketResponse)
-def update_ticket(ticket_id: int, request: TicketUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> Ticket:
+def update_ticket(
+    ticket_id: int,
+    request: TicketUpdate,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(current_user)],
+) -> Ticket:
     ticket = db.get(Ticket, ticket_id)
     if ticket is None or not can_view(ticket, user):
         raise HTTPException(status_code=404, detail="Ticket not found")
@@ -104,26 +161,61 @@ def update_ticket(ticket_id: int, request: TicketUpdate, db: Session = Depends(g
             ticket.assignee_id = changes.pop("assignee_id")
         if "group_id" in changes:
             ticket.group_id = changes.pop("group_id")
-        audit(db, user.id, "ticket.assigned", ticket.id, {"assignee_id": ticket.assignee_id, "group_id": ticket.group_id})
+        audit(
+            db,
+            user.id,
+            "ticket.assigned",
+            ticket.id,
+            {"assignee_id": ticket.assignee_id, "group_id": ticket.group_id},
+        )
     for field, value in changes.items():
         setattr(ticket, field, value)
-    audit(db, user.id, "ticket.updated", ticket.id, {"fields": list(request.model_dump(exclude_unset=True))})
+    audit(
+        db,
+        user.id,
+        "ticket.updated",
+        ticket.id,
+        {"fields": list(request.model_dump(exclude_unset=True))},
+    )
     db.commit()
     db.refresh(ticket)
     if ticket.assignee_id or ticket.group_id:
-        emit(EventType.TICKET_ASSIGNED, ticket, user.id, {"assignee_id": ticket.assignee_id, "group_id": ticket.group_id})
+        emit(
+            EventType.TICKET_ASSIGNED,
+            ticket,
+            user.id,
+            {"assignee_id": ticket.assignee_id, "group_id": ticket.group_id},
+        )
     if request.status:
-        event = EventType.TICKET_CLOSED if request.status.value == "closed" else EventType.TICKET_RESOLVED if request.status.value == "resolved" else EventType.TICKET_STATUS_CHANGED
+        event = (
+            EventType.TICKET_CLOSED
+            if request.status.value == "closed"
+            else EventType.TICKET_RESOLVED
+            if request.status.value == "resolved"
+            else EventType.TICKET_STATUS_CHANGED
+        )
         emit(event, ticket, user.id, {"status": request.status.value})
     return ticket
 
 
-@router.post("/{ticket_id}/comments", response_model=CommentResponse, status_code=status.HTTP_201_CREATED)
-def add_comment(ticket_id: int, request: CommentCreate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> TicketComment:
+@router.post(
+    "/{ticket_id}/comments", response_model=CommentResponse, status_code=status.HTTP_201_CREATED
+)
+def add_comment(
+    ticket_id: int,
+    request: CommentCreate,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(current_user)],
+) -> TicketComment:
     ticket = db.get(Ticket, ticket_id)
     if ticket is None or not can_view(ticket, user):
         raise HTTPException(status_code=404, detail="Ticket not found")
-    comment = TicketComment(ticket_id=ticket_id, author_id=user.id, body=request.body.strip(), is_internal=request.is_internal)
+    comment = TicketComment(
+        ticket_id=ticket_id,
+        author_id=user.id,
+        body=request.body.strip(),
+        is_internal=request.is_internal,
+    )
     db.add(comment)
     audit(db, user.id, "ticket.comment_added", ticket_id, {"comment_id": comment.id})
     db.commit()
@@ -133,12 +225,20 @@ def add_comment(ticket_id: int, request: CommentCreate, db: Session = Depends(ge
 
 
 @router.get("/{ticket_id}/comments", response_model=list[CommentResponse])
-def list_comments(ticket_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)) -> list[TicketComment]:
+def list_comments(
+    ticket_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(current_user)],
+) -> list[TicketComment]:
     ticket = db.get(Ticket, ticket_id)
     if ticket is None or not can_view(ticket, user):
         raise HTTPException(status_code=404, detail="Ticket not found")
-    query = select(TicketComment).where(TicketComment.ticket_id == ticket_id).order_by(TicketComment.created_at)
+    query = (
+        select(TicketComment)
+        .where(TicketComment.ticket_id == ticket_id)
+        .order_by(TicketComment.created_at)
+    )
     return list(db.scalars(query))
 
-# End of ticket API routes.
 
+# End of ticket API routes.
