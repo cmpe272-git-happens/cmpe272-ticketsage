@@ -1,6 +1,13 @@
 /** Display text for API enum values, plus date formatting. */
 
-import type { Role, TicketCategory, TicketPriority, TicketStatus, TicketType } from '../api/types'
+import type {
+  AIStatusReason,
+  Role,
+  TicketCategory,
+  TicketPriority,
+  TicketStatus,
+  TicketType,
+} from '../api/types'
 
 export const ROLE_LABELS: Record<Role, string> = {
   employee: 'Employee',
@@ -40,8 +47,35 @@ export const CATEGORY_LABELS: Record<TicketCategory, string> = {
   other: 'Other',
 }
 
+export const AI_REASON_LABELS: Record<AIStatusReason, string> = {
+  low_confidence: 'The AI is not confident about this classification.',
+  no_relevant_sources: 'No matching knowledge-base article was found, so there is no suggested fix.',
+  llm_error: 'The AI service returned an error.',
+  invalid_ai_output: 'The AI returned an answer that could not be used.',
+  timed_out: 'The AI took too long to answer.',
+}
+
+/** The API returns user ids, not names, so people are described relative to the viewer. */
+export function assigneeLabel(assigneeId: number | null, viewerId: number): string {
+  if (assigneeId === null) return 'Unassigned'
+  return assigneeId === viewerId ? 'You' : `Agent #${assigneeId}`
+}
+
 const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
 export function formatDateTime(iso: string): string {
   return dateFormat.format(new Date(iso))
+}
+
+const relativeFormat = new Intl.RelativeTimeFormat('en-US', { numeric: 'auto' })
+
+/** "just now", "5 minutes ago", "3 hours ago", "2 days ago". */
+export function timeAgo(iso: string, now: number = Date.now()): string {
+  const seconds = Math.round((new Date(iso).getTime() - now) / 1000)
+  if (seconds > -60) return 'just now'
+  const minutes = Math.round(seconds / 60)
+  if (minutes > -60) return relativeFormat.format(minutes, 'minute')
+  const hours = Math.round(minutes / 60)
+  if (hours > -24) return relativeFormat.format(hours, 'hour')
+  return relativeFormat.format(Math.round(hours / 24), 'day')
 }

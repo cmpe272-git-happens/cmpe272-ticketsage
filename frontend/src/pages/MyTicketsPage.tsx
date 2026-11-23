@@ -31,7 +31,14 @@ function TicketTable({ tickets }: { tickets: Ticket[] }) {
                 <span className="font-mono text-xs font-medium text-slate-900">{ticket.number}</span>
                 <span className="block text-xs text-slate-500">{TYPE_LABELS[ticket.type]}</span>
               </td>
-              <td className="max-w-md px-4 py-3 font-medium text-slate-900">{ticket.title}</td>
+              <td className="max-w-md px-4 py-3">
+                <Link
+                  to={`/tickets/${ticket.id}`}
+                  className="font-medium text-slate-900 hover:text-indigo-700 hover:underline"
+                >
+                  {ticket.title}
+                </Link>
+              </td>
               <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                 {ticket.category ? CATEGORY_LABELS[ticket.category] : '—'}
               </td>
