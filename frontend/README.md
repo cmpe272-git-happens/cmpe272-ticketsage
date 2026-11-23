@@ -12,7 +12,19 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The app starts against the **mock API**, so no backend is needed. Sign in with one of the demo accounts shown on the login page (password `ticketsage`).
+Open http://localhost:5173. The app starts against the **mock API**, so no backend is needed. Sign in with one of the demo accounts shown on the login page. They are the same as the backend's `seed.py`: `employee1@ticketsage.local`, `agent1@ticketsage.local` and `admin1@ticketsage.local`, with password `ticketsage`.
+
+## Pages
+
+| Page | Who | What |
+|---|---|---|
+| `/tickets` My tickets | everyone | Tickets you raised |
+| `/tickets/new` New ticket | everyone | Incident or service request; category and priority optional for AI triage |
+| `/tickets/:id` Ticket detail | requester, agents, admins | Fields, SLA, comments. Agents also get the AI panel (accept / override), lifecycle buttons, "Assign to me", triage and internal notes |
+| `/queue` Queue | agents, admins | Open tickets sorted by SLA urgency; filter by group, unrouted or assigned to me |
+| `/dashboard` Dashboard | admins | Open tickets, SLA breaches, AI acceptance rate, tickets by status and priority |
+
+After sign-in, each role lands on its own home page: employees on My tickets, agents on the queue, admins on the dashboard. The API enforces the same role rules with `403`s; the UI just hides what a role can't use.
 
 It also runs in Docker Compose with the rest of the stack (`docker compose -f infra/docker-compose.yml up --build` from the repo root), with hot reload from the mounted source. There, the `VITE_*` settings come from the root `.env` instead of `frontend/.env.local`. After changing `package.json`, rebuild with `--renew-anon-volumes` so the container gets the new `node_modules`.
 
@@ -43,9 +55,9 @@ See `.env.example`. Mock data lives in memory and resets when the page reloads. 
 ```
 src/
 ├── api/            fetch client, endpoint functions, request/response types
-├── auth/           AuthProvider (token + current user), useAuth, RequireAuth route guard
-├── components/     Layout (app shell) and ui/ building blocks (Button, fields, badges, alerts)
-├── lib/            display labels and date formatting
+├── auth/           AuthProvider, useAuth, RequireAuth / RequireRole guards, per-role menus
+├── components/     Layout (app shell), tickets/ (AI panel, comments, actions), ui/ building blocks
+├── lib/            labels, lifecycle rules (mirrors the backend), SLA status
 ├── mocks/          MSW handlers and in-memory data that mirror the backend API
 ├── pages/          one component per route, with its tests next to it
 ├── test/           Vitest setup and the renderApp() helper
@@ -53,25 +65,17 @@ src/
 └── main.tsx        starts the mock API (if on) and renders the app
 ```
 
-## API contract the mocks assume
+## API contract
 
-Until `docs/api.md` is published, the mocks follow the table design in `docs/PLAN.md`. Field names are snake_case; types are in `src/api/types.ts`. If the backend differs, update `src/api/` and `src/mocks/handlers.ts` together.
+The frontend follows [`docs/api.md`](../docs/api.md) (auth, tickets, comments, groups, queues, stats) and [`docs/ai-api.md`](../docs/ai-api.md) (AI suggestions). Types are in `src/api/types.ts`. The mocks copy the backend's rules, so they behave like the real API:
 
-| Method and path | Request | Response |
-|---|---|---|
-| `POST /auth/login` | JSON `{ email, password }` | `200 { access_token, token_type: "bearer", user }`, `401 { detail }` |
-| `GET /auth/me` | `Authorization: Bearer <token>` | `200 user`, `401` |
-| `GET /tickets?mine=true` | bearer token | `200 Ticket[]`, newest first |
-| `POST /tickets` | `{ type, title, description, category?, priority? }` | `201 Ticket`, `422 { detail: [{ loc, msg }] }` |
-| `GET /tickets/{id}` | bearer token | `200 Ticket`, `404` (mocked, not used by the UI yet) |
+- **Lifecycle:** `src/lib/lifecycle.ts` mirrors `ALLOWED_TRANSITIONS` in `backend/app/services/tickets.py`. The UI only offers allowed moves; anything else gets `409` from the server, and the UI shows its message.
+- **Roles:** only agents and admins change status or assign; `GET /tickets/stats` is admin-only.
+- **AI:** accept / override return `409` for a stale, already decided, pending or failed suggestion. New tickets get a `pending` suggestion that turns `ready` about 4 seconds later.
 
-Values used:
+If the backend changes a shape, update `src/api/` and `src/mocks/` together. Any `401` on an authenticated request signs the user out and sends them to the login page.
 
-- `user.role`: `employee`, `agent`, `admin`
-- `ticket.type`: `incident`, `request`
-- `ticket.status`: `new`, `assigned`, `in_progress`, `resolved`, `closed`, `escalated`
-- `ticket.priority`: `low`, `medium`, `high`, `critical`, or `null` until triaged
-- `ticket.category`: `access`, `software`, `hardware`, `network`, `email`, `cloud`, `other`, or `null` until triaged
-- `ticket.number`: `INC-1001` for incidents, `REQ-1002` for requests
+Known backend gaps the UI works around:
 
-Any `401` on an authenticated request signs the user out and sends them to the login page.
+- **No user names in the API:** tickets and comments only have user ids, so the UI shows "You", "Agent #4" or "Support team".
+- **Internal notes:** `GET /tickets/{id}/comments` returns internal notes to employees too, so the UI filters them out. The backend should filter them as well.
