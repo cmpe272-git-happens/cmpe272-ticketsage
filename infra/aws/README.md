@@ -93,7 +93,14 @@ Who: someone with IAM permissions (the account admin), because the stack creates
    docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.aws.yml ps
    ```
 
-   Tip: `alias dc='docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.aws.yml'` (add it to `~/.bashrc`).
+   The later steps use a `dc` shortcut for that long command. Add it once, then reload the shell (until you do, `dc` runs the unrelated system calculator of the same name):
+
+   ```bash
+   echo "alias dc='docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.aws.yml'" >> ~/.bashrc
+   source ~/.bashrc
+   ```
+
+   A Session Manager tab can time out during the first build. To keep the build running if it does, start it with `nohup <the up command> > ~/build.log 2>&1 &` and follow it with `tail -f ~/build.log`.
 
 5. Load the knowledge base (once, and again when `kb/` changes):
 
