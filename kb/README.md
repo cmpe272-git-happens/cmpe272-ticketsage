@@ -48,8 +48,8 @@ Runbooks use **When to use → Before you start → Steps → Escalate → Relat
 | `support_group` | `Network Ops`, `Service Desk`, `Cloud`, `Identity & Access` (from `SUPPORT_GROUPS` in `taxonomy.py`) |
 | `keywords` | Comma-separated words people type in tickets |
 
-Unknown categories or audiences are rejected when the docs are loaded, and the tests check
-that every category has at least 3 docs.
+The front matter is YAML. Unknown keys (typos), categories, audiences or support groups are
+rejected when the docs are loaded, and the tests check that every category has at least 3 docs.
 
 ## Writing rules
 
@@ -95,12 +95,23 @@ Each one is loaded as one agents-only KB document. They're synthetic: no real pe
 - **Never copy these into the evaluation set.** Evaluation tickets must be new problems, or the
   accuracy numbers will be too high.
 
+## Who sees what
+
+Search always runs as a role. **Employees** only get `audience: everyone` documents;
+**agents and admins** also get `agents` documents and resolved tickets. The filter runs inside
+the database query, so hidden documents never reach the AI either.
+
+```bash
+python -m app.kb.ingest --query "Need access to Salesforce" --role employee
+python -m app.kb.ingest --query "Need access to Salesforce" --role agent
+```
+
 ## After you change the KB
 
 ```bash
 cd backend
 python -m pytest tests/test_chunking.py          # checks every doc
-python -m app.kb.ingest                          # adds new and changed docs
+python -m app.kb.ingest                          # adds new and changed docs; skips unchanged ones
 python -m app.kb.ingest --prune                  # also needed after deleting or renaming a doc
 ```
 

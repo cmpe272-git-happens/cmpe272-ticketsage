@@ -7,6 +7,14 @@ Change them only as a team: the frontend, seed data, AI prompts and KB docs all 
 from enum import StrEnum
 
 
+class Role(StrEnum):
+    """User roles. Employees see only public KB content; agents and admins see everything."""
+
+    EMPLOYEE = "employee"
+    AGENT = "agent"
+    ADMIN = "admin"
+
+
 class TicketType(StrEnum):
     INCIDENT = "incident"  # something is broken
     REQUEST = "request"  # the user needs something new (access, hardware, ...)

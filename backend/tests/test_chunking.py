@@ -89,6 +89,28 @@ def test_parse_document_rejects_unknown_audience():
         parse_document(SAMPLE.replace("type: guide", "type: guide\naudience: managers"))
 
 
+def test_parse_document_rejects_unknown_front_matter_keys():
+    with pytest.raises(ValueError, match="catgory"):
+        parse_document(SAMPLE.replace("owner: Network Ops", "catgory: network"))
+
+
+def test_parse_document_rejects_invalid_yaml():
+    with pytest.raises(ValueError, match="not valid YAML"):
+        parse_document(SAMPLE.replace("title: Sample doc", "title: [unclosed"))
+
+
+def test_parse_document_accepts_keywords_as_a_yaml_list():
+    doc = parse_document(
+        SAMPLE.replace("keywords: vpn, remote access", "keywords: [vpn, remote access]")
+    )
+    assert doc.keywords == ("vpn", "remote access")
+
+
+def test_parse_document_rejects_bad_id():
+    with pytest.raises(ValueError, match="id"):
+        parse_document(SAMPLE.replace("id: KB-9999", "id: kb 9999"))
+
+
 def test_chunk_document_splits_by_section():
     chunks = chunk_document(parse_document(SAMPLE))
 

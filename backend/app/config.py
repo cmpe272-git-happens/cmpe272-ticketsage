@@ -18,7 +18,10 @@ class Settings(BaseSettings):
     jwt_expires_minutes: int = 60
 
     # Knowledge base / RAG
-    embedding_model: str = "all-MiniLM-L6-v2"
+    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    # Exact model version (Hugging Face commit), so every run uses identical weights.
+    # Changing the model or revision re-embeds every document on the next ingest.
+    embedding_model_revision: str = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
     # Folder with the KB markdown files. Empty means the repo's kb/ folder.
     kb_dir: str = ""
 

@@ -19,7 +19,11 @@ This keeps chunks under the embedding model's 256-token limit and improves retri
 """
 
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.taxonomy import SUPPORT_GROUPS, TicketCategory
 
@@ -27,7 +31,6 @@ SOURCE_TYPES = frozenset({"guide", "policy", "resolved_ticket"})
 # Who may see a document: "everyone" (employees too) or "agents" (agents and admins).
 AUDIENCES = frozenset({"everyone", "agents"})
 DEFAULT_AUDIENCE = "everyone"
-REQUIRED_FIELDS = ("id", "title", "type", "category", "support_group", "keywords")
 SKIPPED_SECTIONS = frozenset({"related"})
 FRONT_MATTER_DELIMITER = "---"
 
@@ -56,12 +59,73 @@ class Chunk:
     content: str
 
 
+class FrontMatter(BaseModel):
+    """The YAML block at the top of a KB document. Unknown keys are rejected (typos)."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    id: str = Field(pattern=r"^[A-Z]{2,3}-\d{4}$")
+    title: str = Field(min_length=3, max_length=200)
+    type: str
+    audience: str = DEFAULT_AUDIENCE
+    category: str
+    support_group: str
+    keywords: tuple[str, ...]
+    owner: str | None = None
+    last_reviewed: date | None = None
+
+    @field_validator("type")
+    @classmethod
+    def _known_type(cls, value: str) -> str:
+        if value not in SOURCE_TYPES:
+            raise ValueError(
+                f"Unknown document type {value!r}; expected one of {sorted(SOURCE_TYPES)}"
+            )
+        return value
+
+    @field_validator("audience")
+    @classmethod
+    def _known_audience(cls, value: str) -> str:
+        if value not in AUDIENCES:
+            raise ValueError(f"Unknown audience {value!r}; expected one of {sorted(AUDIENCES)}")
+        return value
+
+    @field_validator("category")
+    @classmethod
+    def _known_category(cls, value: str) -> str:
+        if value not in TicketCategory:
+            allowed = ", ".join(category.value for category in TicketCategory)
+            raise ValueError(f"Unknown category {value!r}; expected one of: {allowed}")
+        return value
+
+    @field_validator("support_group")
+    @classmethod
+    def _known_support_group(cls, value: str) -> str:
+        if value not in SUPPORT_GROUPS:
+            allowed = ", ".join(SUPPORT_GROUPS)
+            raise ValueError(f"Unknown support_group {value!r}; expected one of: {allowed}")
+        return value
+
+    @field_validator("keywords", mode="before")
+    @classmethod
+    def _split_keywords(cls, value: object) -> object:
+        # Accept "a, b, c" (what the docs use) or a YAML list.
+        if isinstance(value, str):
+            value = [part for part in value.split(",")]
+        if isinstance(value, list):
+            value = [str(part).strip() for part in value if str(part).strip()]
+            if not value:
+                raise ValueError("keywords must not be empty")
+        return value
+
+
 def parse_document(text: str) -> ParsedDocument:
-    """Parse a KB markdown document with a front matter block.
+    """Parse a KB markdown document: a YAML front matter block, then the markdown body.
 
     Raises:
-        ValueError: if the front matter is missing, a required field is missing, or the
-            type, category or audience is not an allowed value.
+        ValueError: if the front matter is missing, isn't valid YAML, or fails validation
+            (missing field, unknown key, or a type, category, support group or audience
+            that isn't allowed).
     """
     lines = text.strip().splitlines()
     if not lines or lines[0].strip() != FRONT_MATTER_DELIMITER:
@@ -73,41 +137,31 @@ def parse_document(text: str) -> ParsedDocument:
     except StopIteration:
         raise ValueError("Front matter block is not closed with '---'") from None
 
-    meta: dict[str, str] = {}
-    for line in lines[1:end]:
-        if ":" in line:
-            key, value = line.split(":", 1)
-            meta[key.strip()] = value.strip()
+    try:
+        raw = yaml.safe_load("\n".join(lines[1:end]))
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Front matter is not valid YAML: {exc}") from None
+    if not isinstance(raw, dict):
+        raise ValueError("Front matter must be a set of 'key: value' lines")
 
-    missing = [field for field in REQUIRED_FIELDS if not meta.get(field)]
-    if missing:
-        raise ValueError(f"Front matter is missing required fields: {', '.join(missing)}")
-    if meta["type"] not in SOURCE_TYPES:
-        raise ValueError(
-            f"Unknown document type {meta['type']!r}; expected one of {sorted(SOURCE_TYPES)}"
+    try:
+        meta = FrontMatter.model_validate(raw)
+    except ValidationError as exc:
+        problems = "; ".join(
+            f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
+            for error in exc.errors()
         )
-    if meta["category"] not in TicketCategory:
-        allowed = ", ".join(category.value for category in TicketCategory)
-        raise ValueError(f"Unknown category {meta['category']!r}; expected one of: {allowed}")
-    if meta["support_group"] not in SUPPORT_GROUPS:
-        allowed_groups = ", ".join(SUPPORT_GROUPS)
-        raise ValueError(
-            f"Unknown support_group {meta['support_group']!r}; expected one of: {allowed_groups}"
-        )
-    audience = meta.get("audience") or DEFAULT_AUDIENCE
-    if audience not in AUDIENCES:
-        raise ValueError(f"Unknown audience {audience!r}; expected one of {sorted(AUDIENCES)}")
+        raise ValueError(f"Invalid front matter: {problems}") from None
 
-    keywords = tuple(k.strip() for k in meta["keywords"].split(",") if k.strip())
     return ParsedDocument(
-        doc_id=meta["id"],
-        title=meta["title"],
-        source_type=meta["type"],
-        category=meta["category"],
-        support_group=meta["support_group"],
-        keywords=keywords,
+        doc_id=meta.id,
+        title=meta.title,
+        source_type=meta.type,
+        category=meta.category,
+        support_group=meta.support_group,
+        keywords=meta.keywords,
         body="\n".join(lines[end + 1 :]).strip(),
-        audience=audience,
+        audience=meta.audience,
     )
 
 

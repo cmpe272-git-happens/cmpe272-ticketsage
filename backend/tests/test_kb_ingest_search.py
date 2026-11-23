@@ -20,6 +20,7 @@ from app.kb.chunking import parse_document
 from app.kb.ingest import create_kb_tables, ingest_documents, prune_documents
 from app.kb.search import search_kb
 from app.models.kb import EMBEDDING_DIM, KBChunk, KBDocument
+from app.taxonomy import Role
 
 VPN_DOC = """---
 id: KB-9001
@@ -61,10 +62,13 @@ Cancel the print queue and print again.
 class FakeEmbedder:
     """Deterministic bag-of-words embedder: texts sharing words get similar vectors."""
 
-    def __init__(self, dim: int = EMBEDDING_DIM) -> None:
+    def __init__(self, dim: int = EMBEDDING_DIM, model_id: str = "fake-embedder@1") -> None:
         self.dim = dim
+        self.calls = 0
+        self.model_id = model_id
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        self.calls += 1
         vectors = []
         for text in texts:
             vector = [0.0] * self.dim
@@ -138,7 +142,7 @@ def test_search_returns_best_match_first(session):
     docs = [parse_document(VPN_DOC), parse_document(PRINTER_DOC)]
     ingest_documents(session, docs, FakeEmbedder())
 
-    results = search_kb(session, "vpn password failed", FakeEmbedder())
+    results = search_kb(session, "vpn password failed", FakeEmbedder(), role="employee")
 
     assert results[0].doc_key == "KB-9001"
     assert results[0].title == "VPN not connecting"
@@ -150,14 +154,14 @@ def test_search_returns_at_most_k_results(session):
     docs = [parse_document(VPN_DOC), parse_document(PRINTER_DOC)]
     ingest_documents(session, docs, FakeEmbedder())
 
-    assert len(search_kb(session, "printer offline", FakeEmbedder(), k=2)) == 2
-    assert len(search_kb(session, "printer offline", FakeEmbedder())) == 4  # only 4 chunks exist
+    assert len(search_kb(session, "printer offline", FakeEmbedder(), role="agent", k=2)) == 2
+    assert len(search_kb(session, "printer offline", FakeEmbedder(), role="agent")) == 4  # all
 
 
 @pytest.mark.parametrize(("query", "k"), [("vpn", 0), ("   ", 5)])
 def test_search_rejects_bad_input(session, query, k):
     with pytest.raises(ValueError):
-        search_kb(session, query, FakeEmbedder(), k=k)
+        search_kb(session, query, FakeEmbedder(), role="employee", k=k)
 
 
 def test_prune_removes_documents_no_longer_in_kb(session):
@@ -224,3 +228,116 @@ def test_ingest_masks_pii_before_storing_and_logs_counts_only(session, caplog):
     assert stats.masked == 2
     assert "KB-9001" in caplog.text
     assert "priya@corp.example" not in caplog.text and "hunter2" not in caplog.text
+
+
+RUNBOOK_DOC = (
+    VPN_DOC.replace("KB-9001", "KB-9003")
+    .replace("type: guide", "type: guide\naudience: agents")
+    .replace("title: VPN not connecting", "title: VPN gateway runbook")
+)
+
+
+def ingest_mixed_audiences(session):
+    resolved = PRINTER_DOC.replace("type: guide", "type: resolved_ticket\naudience: agents")
+    docs = [VPN_DOC, RUNBOOK_DOC, resolved.replace("KB-9002", "RT-9001")]
+    ingest_documents(session, [parse_document(d) for d in docs], FakeEmbedder())
+
+
+def test_employee_never_gets_agents_content(session):
+    ingest_mixed_audiences(session)
+
+    for query in ["vpn password failed", "printer offline queue", "gateway runbook", "anything"]:
+        results = search_kb(session, query, FakeEmbedder(), role=Role.EMPLOYEE, k=20)
+        assert {r.audience for r in results} <= {"everyone"}
+        assert {r.doc_key for r in results} <= {"KB-9001"}
+
+
+@pytest.mark.parametrize("role", [Role.AGENT, Role.ADMIN, "agent", "admin"])
+def test_agents_and_admins_get_everything(session, role):
+    ingest_mixed_audiences(session)
+
+    results = search_kb(session, "vpn printer runbook", FakeEmbedder(), role=role, k=20)
+
+    assert {r.doc_key for r in results} == {"KB-9001", "KB-9003", "RT-9001"}
+
+
+@pytest.mark.parametrize("role", ["manager", "Employee", "", None])
+def test_unknown_role_is_rejected(session, role):
+    with pytest.raises(ValueError, match="Unknown role"):
+        search_kb(session, "vpn", FakeEmbedder(), role=role)
+
+
+def test_role_is_required(session):
+    with pytest.raises(TypeError):
+        search_kb(session, "vpn", FakeEmbedder())  # no role
+
+
+def test_ingest_stores_audience(session):
+    ingest_mixed_audiences(session)
+
+    audiences = dict(session.execute(select(KBDocument.doc_key, KBDocument.audience)).all())
+    assert audiences == {"KB-9001": "everyone", "KB-9003": "agents", "RT-9001": "agents"}
+
+
+def test_unchanged_documents_are_not_re_embedded(session):
+    docs = [parse_document(VPN_DOC), parse_document(PRINTER_DOC)]
+    ingest_documents(session, docs, FakeEmbedder())
+    embedder = FakeEmbedder()
+
+    stats = ingest_documents(session, docs, embedder)
+
+    assert embedder.calls == 0
+    assert stats.skipped == 2
+    assert stats.chunks == 0
+    assert chunk_count(session) == 4  # nothing was deleted
+
+
+def test_changed_document_is_re_embedded_with_a_new_hash(session):
+    ingest_documents(session, [parse_document(VPN_DOC)], FakeEmbedder())
+    old_hash = session.scalar(select(KBDocument.content_hash))
+    embedder = FakeEmbedder()
+
+    changed = VPN_DOC.replace("Sign out of the VPN app", "Quit the VPN app")
+    stats = ingest_documents(session, [parse_document(changed)], embedder)
+
+    assert embedder.calls == 1
+    assert stats.skipped == 0
+    new_hash = session.scalar(select(KBDocument.content_hash))
+    assert new_hash != old_hash and len(new_hash) == 64
+
+
+def test_search_results_carry_the_document_version(session):
+    ingest_documents(session, [parse_document(VPN_DOC)], FakeEmbedder())
+    stored = session.scalar(select(KBDocument.content_hash))
+
+    [first, *_] = search_kb(session, "vpn", FakeEmbedder(), role="employee")
+
+    assert first.content_hash == stored
+
+
+def test_chunks_record_the_embedding_model(session):
+    ingest_documents(session, [parse_document(VPN_DOC)], FakeEmbedder(model_id="model-a@1"))
+
+    assert set(session.scalars(select(KBChunk.embedding_model))) == {"model-a@1"}
+
+
+def test_new_embedding_model_re_embeds_unchanged_documents(session):
+    docs = [parse_document(VPN_DOC)]
+    ingest_documents(session, docs, FakeEmbedder(model_id="model-a@1"))
+    upgraded = FakeEmbedder(model_id="model-a@2")
+
+    stats = ingest_documents(session, docs, upgraded)
+
+    assert upgraded.calls == 1 and stats.skipped == 0
+    assert set(session.scalars(select(KBChunk.embedding_model))) == {"model-a@2"}
+
+
+def test_search_logs_counts_but_never_the_query(session, caplog):
+    ingest_documents(session, [parse_document(VPN_DOC)], FakeEmbedder())
+    query = "vpn broken for priya at home"
+
+    with caplog.at_level("INFO", logger="app.kb.search"):
+        search_kb(session, query, FakeEmbedder(), role="agent")
+
+    assert "KB search as agent" in caplog.text
+    assert query not in caplog.text and "priya" not in caplog.text
