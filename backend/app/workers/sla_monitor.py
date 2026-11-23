@@ -33,12 +33,18 @@ def monitor_slas(db: Session, now: datetime | None = None) -> tuple[int, int]:
         elapsed_seconds = (current - created_at).total_seconds()
         if total_seconds <= 0 or elapsed_seconds >= total_seconds:
             if not ticket.sla_breached:
-                publish(EventType.SLA_BREACHED, {"ticket_id": ticket.id, "data": {"due_at": due_at.isoformat()}})
+                publish(
+                    EventType.SLA_BREACHED,
+                    {"ticket_id": ticket.id, "data": {"due_at": due_at.isoformat()}},
+                )
                 ticket.sla_breached = True
                 ticket.sla_warning_sent = True
                 breaches += 1
         elif elapsed_seconds >= total_seconds * 0.8 and not ticket.sla_warning_sent:
-            publish(EventType.SLA_WARNING, {"ticket_id": ticket.id, "data": {"due_at": due_at.isoformat()}})
+            publish(
+                EventType.SLA_WARNING,
+                {"ticket_id": ticket.id, "data": {"due_at": due_at.isoformat()}},
+            )
             ticket.sla_warning_sent = True
             warnings += 1
     db.commit()
