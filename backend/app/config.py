@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     log_level: str = "info"
     database_url: str = "postgresql+psycopg://ticketsage:ticketsage@localhost:5432/ticketsage"
     cors_origins: str = "http://localhost:5173"
+    jwt_secret: str = "change-me"
+    jwt_expires_minutes: int = 60
 
     # Knowledge base / RAG
     embedding_model: str = "all-MiniLM-L6-v2"
@@ -30,6 +32,8 @@ class Settings(BaseSettings):
     # Attempts per publish (1 try + retries) and the first backoff delay in seconds.
     event_publish_attempts: int = 3
     event_publish_backoff_seconds: float = 0.2
+    # Notification worker: seconds each SQS long poll waits for messages (max 20).
+    notification_wait_seconds: int = 20
 
     @property
     def cors_origin_list(self) -> list[str]:

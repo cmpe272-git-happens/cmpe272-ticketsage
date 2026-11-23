@@ -1,4 +1,4 @@
-"""Load KB markdown files and resolved tickets, chunk and embed them, store them in Postgres.
+"""Load KB markdown files and resolved tickets, mask PII, chunk, embed and store them.
 
 Safe to re-run: each document is updated in place and its chunks are replaced.
 Documents are never deleted unless you pass --prune.
@@ -11,6 +11,9 @@ Usage (from backend/):
 """
 
 import argparse
+import dataclasses
+import logging
+from collections import Counter
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,6 +32,9 @@ from app.kb.resolved_tickets import (
 )
 from app.kb.search import search_kb
 from app.models.kb import EMBEDDING_DIM, KBChunk, KBDocument
+from app.pii import mask_pii
+
+logger = logging.getLogger(__name__)
 
 # Source types that come from markdown files in kb/. Only these are pruned, so documents
 # added another way (e.g. resolved tickets from the feedback loop) are never removed.
@@ -39,6 +45,28 @@ FILE_SOURCE_TYPES = ("guide", "policy")
 class IngestStats:
     documents: int
     chunks: int
+    masked: int = 0  # personal data or secrets replaced during ingestion
+
+
+def mask_document(doc: ParsedDocument) -> tuple[ParsedDocument, Counter[str]]:
+    """Return a copy of ``doc`` with PII and secrets masked, plus counts per kind.
+
+    Title, keywords and body are masked, because all three end up in search chunks.
+    """
+    counts: Counter[str] = Counter()
+
+    def mask(text: str) -> str:
+        result = mask_pii(text)
+        counts.update(result.counts)
+        return result.text
+
+    masked = dataclasses.replace(
+        doc,
+        title=mask(doc.title),
+        keywords=tuple(mask(keyword) for keyword in doc.keywords),
+        body=mask(doc.body),
+    )
+    return masked, counts
 
 
 def default_kb_dir() -> Path:
@@ -60,13 +88,19 @@ def create_kb_tables(connection: Connection) -> None:
 def ingest_documents(
     session: Session, docs: Sequence[ParsedDocument], embedder: Embedder
 ) -> IngestStats:
-    """Upsert each document and replace its chunks. The caller commits.
+    """Mask PII, then upsert each document and replace its chunks. The caller commits.
 
     Raises:
         ValueError: if the embedder returns vectors of the wrong size.
     """
     total_chunks = 0
-    for doc in docs:
+    total_masked = 0
+    for original in docs:
+        doc, masked_counts = mask_document(original)
+        if masked_counts:
+            # Counts only: never log the text itself.
+            logger.warning("Masked personal data in %s: %s", doc.doc_id, dict(masked_counts))
+            total_masked += sum(masked_counts.values())
         chunks = chunk_document(doc)
         vectors = embedder.embed([chunk.content for chunk in chunks])
         if any(len(vector) != EMBEDDING_DIM for vector in vectors):
@@ -97,7 +131,7 @@ def ingest_documents(
         total_chunks += len(chunks)
 
     session.flush()
-    return IngestStats(documents=len(docs), chunks=total_chunks)
+    return IngestStats(documents=len(docs), chunks=total_chunks, masked=total_masked)
 
 
 def prune_documents(
@@ -171,7 +205,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         session.commit()
         print(
             f"Ingested {len(docs)} documents and {len(tickets)} resolved tickets "
-            f"({stats.chunks} chunks) from {kb_dir}"
+            f"({stats.chunks} chunks) from {kb_dir}; masked {stats.masked} personal data values"
         )
         if args.prune:
             print(f"Pruned {len(pruned)} documents" + (f": {', '.join(pruned)}" if pruned else ""))
