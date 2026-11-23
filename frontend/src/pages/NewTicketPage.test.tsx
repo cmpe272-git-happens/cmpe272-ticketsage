@@ -31,11 +31,11 @@ describe('NewTicketPage', () => {
     await user.selectOptions(screen.getByLabelText('Category (optional)'), 'hardware')
     await user.click(screen.getByRole('button', { name: 'Submit ticket' }))
 
-    expect(await screen.findByText(/was submitted/)).toHaveTextContent('Ticket REQ-1004 was submitted.')
+    expect(await screen.findByText(/was submitted/)).toHaveTextContent('Ticket REQ-1008 was submitted.')
 
     const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1)
     expect(rows).toHaveLength(4)
-    expect(rows[0]).toHaveTextContent('REQ-1004')
+    expect(rows[0]).toHaveTextContent('REQ-1008')
     expect(rows[0]).toHaveTextContent('Need a second monitor')
     expect(rows[0]).toHaveTextContent('Laptop & devices')
     expect(rows[0]).toHaveTextContent('Pending triage')

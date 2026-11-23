@@ -1,5 +1,6 @@
-import type { TicketPriority, TicketStatus } from '../../api/types'
-import { PRIORITY_LABELS, STATUS_LABELS } from '../../lib/labels'
+import type { Ticket, TicketPriority, TicketStatus } from '../../api/types'
+import { formatDateTime, PRIORITY_LABELS, STATUS_LABELS } from '../../lib/labels'
+import { formatDuration, slaState } from '../../lib/sla'
 
 const pill = 'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset'
 
@@ -29,4 +30,47 @@ export function PriorityBadge({ priority }: { priority: TicketPriority | null })
     return <span className={`${pill} bg-white text-slate-500 ring-slate-300`}>Pending triage</span>
   }
   return <span className={`${pill} ${priorityStyles[priority]}`}>{PRIORITY_LABELS[priority]}</span>
+}
+
+type SlaTicket = Pick<Ticket, 'status' | 'sla_due_at' | 'created_at' | 'resolved_at' | 'closed_at'>
+
+/** SLA resolution target: on track, due soon, breached, or met/missed once resolved. */
+export function SlaBadge({ ticket }: { ticket: SlaTicket }) {
+  const sla = slaState(ticket)
+  const title = ticket.sla_due_at ? `SLA due ${formatDateTime(ticket.sla_due_at)}` : undefined
+
+  switch (sla.kind) {
+    case 'none':
+      return <span className="text-xs text-slate-400">No SLA yet</span>
+    case 'met':
+      return (
+        <span title={title} className={`${pill} bg-emerald-50 text-emerald-700 ring-emerald-600/20`}>
+          SLA met
+        </span>
+      )
+    case 'missed':
+      return (
+        <span title={title} className={`${pill} bg-slate-100 text-slate-600 ring-slate-500/20`}>
+          SLA missed
+        </span>
+      )
+    case 'on_track':
+      return (
+        <span title={title} className={`${pill} bg-white text-slate-600 ring-slate-300`}>
+          Due in {formatDuration(sla.remainingMs)}
+        </span>
+      )
+    case 'due_soon':
+      return (
+        <span title={title} className={`${pill} bg-amber-50 text-amber-800 ring-amber-600/30`}>
+          Due soon · {formatDuration(sla.remainingMs)}
+        </span>
+      )
+    case 'breached':
+      return (
+        <span title={title} className={`${pill} bg-red-600 text-white ring-red-600`}>
+          SLA breached · {formatDuration(sla.overdueMs)} over
+        </span>
+      )
+  }
 }
