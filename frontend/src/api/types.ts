@@ -1,8 +1,10 @@
 /**
  * Request and response shapes for the TicketSage REST API.
  *
- * Field names follow the table design in docs/PLAN.md (snake_case, as FastAPI returns them).
- * Keep this file in sync with docs/api.md once the backend contract is published.
+ * Field names are snake_case, as FastAPI returns them. Keep this file in sync with
+ * docs/api.md (tickets, comments, groups, stats) and docs/ai-api.md (AI suggestions).
+ * backend/tests/test_ai_schemas.py reads the TicketType, TicketPriority and TicketCategory
+ * unions below, so keep each one as a single `export type` followed by a blank line.
  */
 
 export type Role = 'employee' | 'agent' | 'admin'
@@ -68,4 +70,110 @@ export interface TicketCreate {
   description: string
   category: TicketCategory | null
   priority: TicketPriority | null
+}
+
+/** Body of PATCH /tickets/{id}. Only agents and admins may change status, assignee or group. */
+export interface TicketUpdate {
+  title?: string
+  description?: string
+  category?: TicketCategory | null
+  priority?: TicketPriority | null
+  status?: TicketStatus
+  assignee_id?: number | null
+  group_id?: number | null
+}
+
+export interface SupportGroup {
+  id: number
+  name: string
+}
+
+export interface Comment {
+  id: number
+  ticket_id: number
+  author_id: number
+  body: string
+  /** Internal notes are for support staff only. */
+  is_internal: boolean
+  created_at: string
+}
+
+export interface CommentCreate {
+  body: string
+  is_internal: boolean
+}
+
+/** In-app notification written by the notification worker (docs/events.md). */
+export interface Notification {
+  id: number
+  user_id: number
+  ticket_id: number | null
+  message: string
+  read: boolean
+  created_at: string
+}
+
+/** GET /tickets/stats (admin only). */
+export interface TicketStats {
+  by_status: Partial<Record<TicketStatus, number>>
+  by_priority: Partial<Record<TicketPriority, number>>
+  sla_breaches: number
+  /** 0 to 1 */
+  ai_acceptance_rate: number
+}
+
+// AI suggestions: docs/ai-api.md
+
+export type AISuggestionStatus = 'pending' | 'ready' | 'needs_review' | 'failed'
+
+export type AIStatusReason =
+  | 'low_confidence'
+  | 'no_relevant_sources'
+  | 'llm_error'
+  | 'invalid_ai_output'
+  | 'timed_out'
+
+export type AIDecision = 'accepted' | 'overridden'
+
+export interface AISource {
+  doc_id: string
+  title: string
+  section: string
+  score: number
+}
+
+export interface AIClassification {
+  category: TicketCategory
+  priority: TicketPriority
+  support_group: SupportGroup
+  /** 0 to 1 */
+  confidence: number
+}
+
+export interface AIResolution {
+  answer: string
+  sources: AISource[]
+}
+
+export interface AISuggestion {
+  id: number
+  ticket_id: number
+  status: AISuggestionStatus
+  status_reason: AIStatusReason | null
+  classification: AIClassification | null
+  resolution: AIResolution | null
+  model: string | null
+  prompt_version: string | null
+  created_at: string
+  decision: AIDecision | null
+  decided_by: number | null
+  decided_at: string | null
+}
+
+export interface OverrideRequest {
+  suggestion_id: number
+  category: TicketCategory
+  priority: TicketPriority
+  support_group_id: number
+  note?: string
 }

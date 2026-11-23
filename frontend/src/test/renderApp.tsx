@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render } from '@testing-library/react'
+import { render, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
@@ -16,6 +16,8 @@ interface RenderAppOptions {
   signedInAs?: 'employee' | 'agent' | 'admin'
 }
 
+const clients = new Set<QueryClient>()
+
 /** Renders the whole app (routes, auth, React Query) at a given URL. */
 export function renderApp({ route = '/', signedInAs }: RenderAppOptions = {}) {
   if (signedInAs) {
@@ -24,6 +26,7 @@ export function renderApp({ route = '/', signedInAs }: RenderAppOptions = {}) {
   }
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  clients.add(queryClient)
 
   return {
     user: userEvent.setup(),
@@ -37,4 +40,21 @@ export function renderApp({ route = '/', signedInAs }: RenderAppOptions = {}) {
       </QueryClientProvider>,
     ),
   }
+}
+
+/**
+ * Waits until no POST/PATCH a test started is still running. A test can pass on an
+ * optimistic update while its request is in flight; without this, the request would land
+ * after db.reset() and change the next test's data.
+ */
+export async function waitForPendingMutations(): Promise<void> {
+  await waitFor(
+    () => {
+      for (const client of clients) {
+        if (client.isMutating() > 0) throw new Error('A request from the last test is still running')
+      }
+    },
+    { timeout: 5000 },
+  )
+  clients.clear()
 }
