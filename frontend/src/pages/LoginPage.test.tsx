@@ -14,18 +14,18 @@ describe('LoginPage', () => {
   it('signs in and lands on My tickets', async () => {
     const { user } = renderApp({ route: '/login' })
 
-    await user.type(screen.getByLabelText('Work email'), 'employee@ticketsage.test')
+    await user.type(screen.getByLabelText('Work email'), 'employee1@ticketsage.local')
     await user.type(screen.getByLabelText('Password'), MOCK_PASSWORD)
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(await screen.findByRole('heading', { name: 'My tickets' })).toBeInTheDocument()
-    expect(screen.getByText('Alex Rivera')).toBeInTheDocument()
+    expect(screen.getByText('Demo Employee 1')).toBeInTheDocument()
   })
 
   it('returns to the page the visitor asked for after signing in', async () => {
     const { user } = renderApp({ route: '/tickets/new' })
 
-    await user.type(await screen.findByLabelText('Work email'), 'employee@ticketsage.test')
+    await user.type(await screen.findByLabelText('Work email'), 'employee1@ticketsage.local')
     await user.type(screen.getByLabelText('Password'), MOCK_PASSWORD)
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
@@ -35,11 +35,11 @@ describe('LoginPage', () => {
   it('shows the server error for a wrong password', async () => {
     const { user } = renderApp({ route: '/login' })
 
-    await user.type(screen.getByLabelText('Work email'), 'employee@ticketsage.test')
+    await user.type(screen.getByLabelText('Work email'), 'employee1@ticketsage.local')
     await user.type(screen.getByLabelText('Password'), 'wrong-password')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Incorrect email or password')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid email or password')
     expect(screen.queryByRole('heading', { name: 'My tickets' })).not.toBeInTheDocument()
   })
 
@@ -53,17 +53,17 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('Enter your password.')
   })
 
-  it('signs out, and the next user starts on My tickets rather than the last page', async () => {
+  it('signs out, and the next user starts on their own home page rather than the last page', async () => {
     const { user } = renderApp({ route: '/tickets/new', signedInAs: 'employee' })
 
     await user.click(await screen.findByRole('button', { name: 'Sign out' }))
     expect(await screen.findByRole('heading', { name: 'Sign in to TicketSage' })).toBeInTheDocument()
 
-    await user.type(screen.getByLabelText('Work email'), 'agent@ticketsage.test')
+    await user.type(screen.getByLabelText('Work email'), 'agent1@ticketsage.local')
     await user.type(screen.getByLabelText('Password'), MOCK_PASSWORD)
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    expect(await screen.findByRole('heading', { name: 'My tickets' })).toBeInTheDocument()
-    expect(screen.getByText('Sam Patel')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Queue' })).toBeInTheDocument()
+    expect(screen.getByText('Demo Agent 1')).toBeInTheDocument()
   })
 })

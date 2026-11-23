@@ -1,15 +1,48 @@
-/** In-memory data behind the mock API. Resets on page reload (and between tests). */
+/**
+ * In-memory data behind the mock API. Resets on page reload (and between tests).
+ *
+ * The rules copy the real backend: ticket endpoints from backend/app/api/tickets.py and
+ * backend/app/services/tickets.py, AI suggestions from docs/ai-api.md.
+ */
 
-import type { Ticket, TicketCreate, TicketPriority, User } from '../api/types'
-import { MOCK_PASSWORD, MOCK_USERS } from './accounts'
+import type {
+  AIClassification,
+  AIResolution,
+  AISuggestion,
+  Comment,
+  OverrideRequest,
+  Ticket,
+  TicketCategory,
+  TicketCreate,
+  TicketPriority,
+  TicketStats,
+  TicketUpdate,
+  User,
+} from '../api/types'
+import { canTransition, isOpen, isSupportStaff } from '../lib/lifecycle'
+import { MOCK_GROUPS, MOCK_PASSWORD, MOCK_USERS } from './accounts'
 
-const HOUR = 60 * 60 * 1000
+const MINUTE = 60 * 1000
+const HOUR = 60 * MINUTE
 
-/** Placeholder resolution targets; the real ones come from the sla_policies table. */
+/** Resolution targets agreed in docs/ai-api.md and KB-0020. */
 const SLA_HOURS: Record<TicketPriority, number> = { critical: 4, high: 8, medium: 24, low: 72 }
 
-function hoursAgo(hours: number): string {
-  return new Date(Date.now() - hours * HOUR).toISOString()
+/** How long the mock "AI" takes to classify a new ticket. */
+const AI_DELAY_MS = 4000
+
+/** Thrown by db methods and turned into a FastAPI-style error response by the handlers. */
+export class MockApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, detail: string) {
+    super(detail)
+    this.status = status
+  }
+}
+
+function ago(ms: number): string {
+  return new Date(Date.now() - ms).toISOString()
 }
 
 function slaDue(createdAt: string, priority: TicketPriority | null): string | null {
@@ -21,8 +54,14 @@ function ticketNumber(type: Ticket['type'], id: number): string {
   return `${type === 'incident' ? 'INC' : 'REQ'}-${1000 + id}`
 }
 
+function group(id: number) {
+  return MOCK_GROUPS.find((g) => g.id === id)!
+}
+
+type TicketSeed = Omit<Ticket, 'id' | 'number' | 'sla_due_at'>
+
 function seedTickets(): Ticket[] {
-  const seeds: Array<Omit<Ticket, 'id' | 'number' | 'sla_due_at'>> = [
+  const seeds: TicketSeed[] = [
     {
       type: 'incident',
       title: 'VPN not connecting after password change',
@@ -32,9 +71,9 @@ function seedTickets(): Ticket[] {
       priority: 'high',
       status: 'in_progress',
       requester_id: 1,
-      assignee_id: 2,
+      assignee_id: 4,
       group_id: 1,
-      created_at: hoursAgo(3),
+      created_at: ago(3 * HOUR),
       resolved_at: null,
       closed_at: null,
     },
@@ -46,9 +85,9 @@ function seedTickets(): Ticket[] {
       priority: 'medium',
       status: 'assigned',
       requester_id: 1,
-      assignee_id: null,
-      group_id: 2,
-      created_at: hoursAgo(26),
+      assignee_id: 5,
+      group_id: 4,
+      created_at: ago(20 * HOUR),
       resolved_at: null,
       closed_at: null,
     },
@@ -60,31 +99,276 @@ function seedTickets(): Ticket[] {
       priority: 'low',
       status: 'resolved',
       requester_id: 1,
-      assignee_id: 2,
-      group_id: 1,
-      created_at: hoursAgo(75),
-      resolved_at: hoursAgo(50),
+      assignee_id: 4,
+      group_id: 2,
+      created_at: ago(75 * HOUR),
+      resolved_at: ago(50 * HOUR),
+      closed_at: null,
+    },
+    {
+      type: 'incident',
+      title: "Laptop won't boot after the Windows update",
+      description: 'My laptop installed updates last night and now it shows a black screen with a spinning circle.',
+      category: null,
+      priority: null,
+      status: 'new',
+      requester_id: 2,
+      assignee_id: null,
+      group_id: null,
+      created_at: ago(30 * MINUTE),
+      resolved_at: null,
+      closed_at: null,
+    },
+    {
+      type: 'request',
+      title: 'Adobe Acrobat Pro for contract redlines',
+      description: 'Legal sends PDFs that I need to edit and sign. Can I get an Acrobat Pro license?',
+      category: null,
+      priority: null,
+      status: 'new',
+      requester_id: 2,
+      assignee_id: null,
+      group_id: null,
+      created_at: ago(2 * HOUR),
+      resolved_at: null,
+      closed_at: null,
+    },
+    {
+      type: 'incident',
+      title: 'Emails to external customers are bouncing',
+      description: 'Every email I send to a customer domain comes back with "550 rejected by policy".',
+      category: 'email',
+      priority: 'high',
+      status: 'in_progress',
+      requester_id: 2,
+      assignee_id: 5,
+      group_id: 2,
+      created_at: ago(10 * HOUR),
+      resolved_at: null,
+      closed_at: null,
+    },
+    {
+      type: 'incident',
+      title: "Can't open the AWS console from the office network",
+      description: 'The AWS sign-in page times out on office Wi-Fi but works on my phone hotspot.',
+      category: 'cloud',
+      priority: 'medium',
+      status: 'escalated',
+      requester_id: 2,
+      assignee_id: null,
+      group_id: 3,
+      created_at: ago(6 * HOUR),
+      resolved_at: null,
       closed_at: null,
     },
   ]
 
   return seeds.map((seed, index) => {
     const id = index + 1
-    return {
-      ...seed,
-      id,
-      number: ticketNumber(seed.type, id),
-      sla_due_at: slaDue(seed.created_at, seed.priority),
-    }
+    return { ...seed, id, number: ticketNumber(seed.type, id), sla_due_at: slaDue(seed.created_at, seed.priority) }
   })
 }
 
-let tickets: Ticket[] = seedTickets()
+function seedComments(): Comment[] {
+  const seeds: Array<Omit<Comment, 'id'>> = [
+    {
+      ticket_id: 1,
+      author_id: 1,
+      body: 'It started right after I changed my password at 9am.',
+      is_internal: false,
+      created_at: ago(150 * MINUTE),
+    },
+    {
+      ticket_id: 1,
+      author_id: 4,
+      body: 'Cached credentials in GlobalProtect, same as KB-0001. Checking the gateway logs with Network Ops.',
+      is_internal: true,
+      created_at: ago(2 * HOUR),
+    },
+    {
+      ticket_id: 1,
+      author_id: 4,
+      body: 'Please sign out of GlobalProtect, sign back in with your new password and approve the MFA prompt.',
+      is_internal: false,
+      created_at: ago(1 * HOUR),
+    },
+    {
+      ticket_id: 6,
+      author_id: 5,
+      body: "Friday's mail-flow rule change blocks external domains. Rolling it back.",
+      is_internal: true,
+      created_at: ago(4 * HOUR),
+    },
+  ]
+  return seeds.map((seed, index) => ({ ...seed, id: index + 1 }))
+}
+
+const vpnFix: AIResolution = {
+  answer:
+    'Your VPN app still has your old password. Sign out of the VPN app, sign in with your new password, approve the MFA prompt and reconnect.',
+  sources: [
+    { doc_id: 'KB-0001', title: 'VPN not connecting', section: 'Fix', score: 0.72 },
+    { doc_id: 'KB-0004', title: 'Password reset', section: 'Fix', score: 0.49 },
+  ],
+}
+
+const laptopFix: AIResolution = {
+  answer:
+    'Hold the power button for 15 seconds to force a restart. If it stops at the spinning circle again, boot into recovery and uninstall the latest quality update.',
+  sources: [
+    { doc_id: 'KB-0043', title: "Laptop won't turn on or charge", section: 'Fix', score: 0.64 },
+  ],
+}
+
+function seedSuggestions(): AISuggestion[] {
+  const base = { model: 'claude-haiku', prompt_version: 'classify-v1', status_reason: null }
+  const undecided = { decision: null, decided_by: null, decided_at: null }
+  return [
+    {
+      ...base,
+      id: 1,
+      ticket_id: 1,
+      status: 'ready',
+      classification: { category: 'network', priority: 'high', support_group: group(1), confidence: 0.91 },
+      resolution: vpnFix,
+      created_at: ago(3 * HOUR - MINUTE),
+      decision: 'accepted',
+      decided_by: 4,
+      decided_at: ago(2 * HOUR),
+    },
+    {
+      ...base,
+      id: 2,
+      ticket_id: 3,
+      status: 'ready',
+      classification: { category: 'access', priority: 'medium', support_group: group(4), confidence: 0.67 },
+      resolution: null,
+      created_at: ago(75 * HOUR - MINUTE),
+      decision: 'overridden',
+      decided_by: 4,
+      decided_at: ago(74 * HOUR),
+    },
+    {
+      ...base,
+      ...undecided,
+      id: 3,
+      ticket_id: 4,
+      status: 'ready',
+      classification: { category: 'hardware', priority: 'critical', support_group: group(2), confidence: 0.88 },
+      resolution: laptopFix,
+      created_at: ago(29 * MINUTE),
+    },
+    {
+      ...base,
+      ...undecided,
+      id: 4,
+      ticket_id: 5,
+      status: 'needs_review',
+      status_reason: 'no_relevant_sources',
+      classification: { category: 'software', priority: 'low', support_group: group(2), confidence: 0.58 },
+      resolution: null,
+      created_at: ago(2 * HOUR - MINUTE),
+    },
+    {
+      ...undecided,
+      id: 5,
+      ticket_id: 7,
+      status: 'failed',
+      status_reason: 'llm_error',
+      classification: null,
+      resolution: null,
+      model: null,
+      prompt_version: null,
+      created_at: ago(6 * HOUR - MINUTE),
+    },
+  ]
+}
+
+/** Stand-in for the LLM: keyword rules good enough to make the mock AI look plausible. */
+function guessClassification(ticket: Ticket): AIClassification {
+  const text = `${ticket.title} ${ticket.description}`.toLowerCase()
+  const rules: Array<[RegExp, TicketCategory, number]> = [
+    [/vpn|wi-?fi|network|internet/, 'network', 1],
+    [/password|locked|access|permission|sso|mfa/, 'access', 4],
+    [/laptop|printer|monitor|keyboard|boot|battery/, 'hardware', 2],
+    [/outlook|email|calendar|teams/, 'email', 2],
+    [/aws|azure|cloud|vm|bucket/, 'cloud', 3],
+    [/phish|virus|malware|stolen|lost/, 'security', 4],
+    [/install|license|software|app/, 'software', 2],
+  ]
+  const match = rules.find(([pattern]) => pattern.test(text))
+  const category: TicketCategory = match ? match[1] : 'other'
+  const groupId = match ? match[2] : 2
+  const urgent = /down|outage|can't work|cannot work|everyone|urgent/.test(text)
+  return {
+    category,
+    priority: ticket.priority ?? (urgent ? 'high' : 'medium'),
+    support_group: group(groupId),
+    confidence: category === 'other' ? 0.55 : 0.84,
+  }
+}
+
+let tickets = seedTickets()
+let comments = seedComments()
+let suggestions = seedSuggestions()
+/** When each pending suggestion becomes ready (mock AI latency). */
+let readyAt = new Map<number, number>()
+
+function nextId(rows: Array<{ id: number }>): number {
+  return Math.max(0, ...rows.map((row) => row.id)) + 1
+}
+
+function viewableTicket(id: number, user: User): Ticket {
+  const ticket = tickets.find((t) => t.id === id)
+  if (!ticket || !(isSupportStaff(user.role) || ticket.requester_id === user.id)) {
+    throw new MockApiError(404, 'Ticket not found')
+  }
+  return ticket
+}
+
+function requireStaff(user: User): void {
+  if (!isSupportStaff(user.role)) throw new MockApiError(403, 'Insufficient role')
+}
+
+function latestSuggestion(ticketId: number): AISuggestion | null {
+  const forTicket = suggestions.filter((s) => s.ticket_id === ticketId)
+  const latest = forTicket.at(-1) ?? null
+  if (latest?.status === 'pending' && Date.now() >= (readyAt.get(latest.id) ?? Infinity)) {
+    const ticket = tickets.find((t) => t.id === ticketId)!
+    const classification = guessClassification(ticket)
+    Object.assign(latest, {
+      status: classification.category === 'other' ? 'needs_review' : 'ready',
+      status_reason: classification.category === 'other' ? 'low_confidence' : null,
+      classification,
+      resolution: null,
+      model: 'claude-haiku',
+      prompt_version: 'classify-v1',
+    } satisfies Partial<AISuggestion>)
+  }
+  return latest
+}
+
+function decide(ticketId: number, suggestionId: number, user: User): { ticket: Ticket; suggestion: AISuggestion } {
+  requireStaff(user)
+  const ticket = viewableTicket(ticketId, user)
+  const suggestion = latestSuggestion(ticketId)
+  if (!suggestion || suggestion.id !== suggestionId) {
+    throw new MockApiError(409, "This is not the ticket's latest AI suggestion")
+  }
+  if (suggestion.decision) throw new MockApiError(409, 'This suggestion already has a decision')
+  if (suggestion.status === 'pending' || suggestion.status === 'failed') {
+    throw new MockApiError(409, `Cannot decide on a ${suggestion.status} suggestion`)
+  }
+  return { ticket, suggestion }
+}
 
 export const db = {
   /** Restore the seed data. Called after every test. */
   reset(): void {
     tickets = seedTickets()
+    comments = seedComments()
+    suggestions = seedSuggestions()
+    readyAt = new Map()
   },
 
   authenticate(email: unknown, password: unknown): User | null {
@@ -101,20 +385,30 @@ export const db = {
     return match ? (MOCK_USERS.find((user) => user.id === Number(match[1])) ?? null) : null
   },
 
+  /** Ordered by name, like the backend. */
+  groups() {
+    return [...MOCK_GROUPS].sort((a, b) => a.name.localeCompare(b.name))
+  },
+
   ticketsFor(user: User, { mine }: { mine: boolean }): Ticket[] {
     const visible =
-      mine || user.role === 'employee'
-        ? tickets.filter((ticket) => ticket.requester_id === user.id)
-        : tickets
+      mine || user.role === 'employee' ? tickets.filter((ticket) => ticket.requester_id === user.id) : tickets
     return [...visible].sort((a, b) => b.created_at.localeCompare(a.created_at))
   },
 
-  findTicket(id: number): Ticket | null {
-    return tickets.find((ticket) => ticket.id === id) ?? null
+  queue(groupId: number, user: User): Ticket[] {
+    requireStaff(user)
+    return tickets
+      .filter((ticket) => ticket.group_id === groupId && isOpen(ticket.status))
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+  },
+
+  getTicket(id: number, user: User): Ticket {
+    return viewableTicket(id, user)
   },
 
   createTicket(input: TicketCreate, requester: User): Ticket {
-    const id = Math.max(0, ...tickets.map((ticket) => ticket.id)) + 1
+    const id = nextId(tickets)
     const createdAt = new Date().toISOString()
     const ticket: Ticket = {
       id,
@@ -134,6 +428,129 @@ export const db = {
       closed_at: null,
     }
     tickets.push(ticket)
+
+    // TicketCreated starts AI triage: a pending suggestion that is ready a few seconds later.
+    const suggestionId = nextId(suggestions)
+    suggestions.push({
+      id: suggestionId,
+      ticket_id: id,
+      status: 'pending',
+      status_reason: null,
+      classification: null,
+      resolution: null,
+      model: null,
+      prompt_version: null,
+      created_at: createdAt,
+      decision: null,
+      decided_by: null,
+      decided_at: null,
+    })
+    readyAt.set(suggestionId, Date.now() + AI_DELAY_MS)
     return ticket
+  },
+
+  /** Same checks, in the same order, as update_ticket in backend/app/api/tickets.py. */
+  updateTicket(id: number, changes: TicketUpdate, user: User): Ticket {
+    const ticket = viewableTicket(id, user)
+    if (user.role === 'employee' && ticket.requester_id !== user.id) {
+      throw new MockApiError(403, 'Insufficient role')
+    }
+    const { status, assignee_id, group_id, ...fields } = changes
+
+    if (status !== undefined && status !== ticket.status) {
+      if (!isSupportStaff(user.role)) throw new MockApiError(403, 'Only agents can change ticket status')
+      if (!canTransition(ticket.status, status)) {
+        throw new MockApiError(409, `Cannot transition from ${ticket.status} to ${status}`)
+      }
+      ticket.status = status
+      if (status === 'resolved') ticket.resolved_at = new Date().toISOString()
+      if (status === 'closed') ticket.closed_at = new Date().toISOString()
+    }
+    if (assignee_id !== undefined || group_id !== undefined) {
+      if (!isSupportStaff(user.role)) throw new MockApiError(403, 'Only agents can assign tickets')
+      if (assignee_id !== undefined) ticket.assignee_id = assignee_id
+      if (group_id !== undefined) ticket.group_id = group_id
+    }
+    Object.assign(ticket, fields)
+    return ticket
+  },
+
+  /** Oldest first. Like the backend today, this includes internal notes for every caller. */
+  comments(ticketId: number, user: User): Comment[] {
+    viewableTicket(ticketId, user)
+    return comments
+      .filter((comment) => comment.ticket_id === ticketId)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+  },
+
+  addComment(ticketId: number, body: string, isInternal: boolean, user: User): Comment {
+    viewableTicket(ticketId, user)
+    const comment: Comment = {
+      id: nextId(comments),
+      ticket_id: ticketId,
+      author_id: user.id,
+      body,
+      is_internal: isInternal,
+      created_at: new Date().toISOString(),
+    }
+    comments.push(comment)
+    return comment
+  },
+
+  stats(user: User): TicketStats {
+    if (user.role !== 'admin') throw new MockApiError(403, 'Insufficient role')
+    const count = <K extends string>(key: (t: Ticket) => K | null) =>
+      tickets.reduce<Partial<Record<K, number>>>((totals, ticket) => {
+        const value = key(ticket)
+        if (value) totals[value] = (totals[value] ?? 0) + 1
+        return totals
+      }, {})
+    const decided = suggestions.filter((s) => s.decision)
+    return {
+      by_status: count((t) => t.status),
+      by_priority: count((t) => t.priority),
+      sla_breaches: tickets.filter(
+        (t) => isOpen(t.status) && t.sla_due_at && new Date(t.sla_due_at).getTime() < Date.now(),
+      ).length,
+      ai_acceptance_rate: decided.length
+        ? decided.filter((s) => s.decision === 'accepted').length / decided.length
+        : 0,
+    }
+  },
+
+  aiSuggestion(ticketId: number, user: User): AISuggestion {
+    requireStaff(user)
+    viewableTicket(ticketId, user)
+    const suggestion = latestSuggestion(ticketId)
+    if (!suggestion) throw new MockApiError(404, 'No AI suggestion for this ticket')
+    return suggestion
+  },
+
+  acceptSuggestion(ticketId: number, suggestionId: number, user: User): AISuggestion {
+    const { ticket, suggestion } = decide(ticketId, suggestionId, user)
+    const { category, priority, support_group } = suggestion.classification!
+    Object.assign(ticket, { category, priority, group_id: support_group.id })
+    return Object.assign(suggestion, {
+      decision: 'accepted',
+      decided_by: user.id,
+      decided_at: new Date().toISOString(),
+    } satisfies Partial<AISuggestion>)
+  },
+
+  overrideSuggestion(ticketId: number, request: OverrideRequest, user: User): AISuggestion {
+    const { ticket, suggestion } = decide(ticketId, request.suggestion_id, user)
+    if (!MOCK_GROUPS.some((g) => g.id === request.support_group_id)) {
+      throw new MockApiError(422, 'Unknown support group')
+    }
+    Object.assign(ticket, {
+      category: request.category,
+      priority: request.priority,
+      group_id: request.support_group_id,
+    })
+    return Object.assign(suggestion, {
+      decision: 'overridden',
+      decided_by: user.id,
+      decided_at: new Date().toISOString(),
+    } satisfies Partial<AISuggestion>)
   },
 }
