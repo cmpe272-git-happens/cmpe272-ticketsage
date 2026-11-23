@@ -207,3 +207,20 @@ def test_prune_by_prefix_removes_file_tickets_but_keeps_feedback_tickets(session
     assert pruned == ["RT-9002"]
     keys = set(session.scalars(select(KBDocument.doc_key)))
     assert keys == {"RT-9001", "FB-9001"}
+
+
+def test_ingest_masks_pii_before_storing_and_logs_counts_only(session, caplog):
+    leaky = VPN_DOC.replace(
+        "VPN authentication failed after a password change.",
+        "VPN fails for priya@corp.example, password: hunter2.",
+    )
+
+    with caplog.at_level("WARNING", logger="app.kb.ingest"):
+        stats = ingest_documents(session, [parse_document(leaky)], FakeEmbedder())
+
+    contents = " ".join(session.scalars(select(KBChunk.content)))
+    assert "priya@corp.example" not in contents and "hunter2" not in contents
+    assert "[EMAIL]" in contents and "[SECRET]" in contents
+    assert stats.masked == 2
+    assert "KB-9001" in caplog.text
+    assert "priya@corp.example" not in caplog.text and "hunter2" not in caplog.text

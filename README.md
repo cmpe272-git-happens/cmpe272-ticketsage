@@ -124,7 +124,7 @@ cp .env.example .env        # add your API keys
 docker compose -f infra/docker-compose.yml up --build
 ```
 
-This starts Postgres, the backend (http://localhost:8000, Swagger UI at `/docs`) and the web app (http://localhost:5173). The web app uses a mock API until the backend endpoints land; set `VITE_USE_MOCK_API=false` in `.env` to call the real backend.
+This starts Postgres, LocalStack (SQS), the backend (http://localhost:8000, Swagger UI at `/docs`), the notification worker and the web app (http://localhost:5173). The web app uses a mock API until the backend endpoints land; set `VITE_USE_MOCK_API=false` in `.env` to call the real backend.
 
 To run the frontend outside Docker instead:
 

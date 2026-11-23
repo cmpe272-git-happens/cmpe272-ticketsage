@@ -16,7 +16,9 @@ class SupportGroup(Base):
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("role IN ('employee', 'agent', 'admin')", name="ck_users_role"),)
+    __table_args__ = (
+        CheckConstraint("role IN ('employee', 'agent', 'admin')", name="ck_users_role"),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
@@ -37,7 +39,10 @@ class Ticket(Base):
     __tablename__ = "tickets"
     __table_args__ = (
         CheckConstraint("type IN ('incident', 'request')", name="ck_tickets_type"),
-        CheckConstraint("status IN ('new', 'assigned', 'in_progress', 'resolved', 'closed', 'escalated')", name="ck_tickets_status"),
+        CheckConstraint(
+            "status IN ('new', 'assigned', 'in_progress', 'resolved', 'closed', 'escalated')",
+            name="ck_tickets_status",
+        ),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     number: Mapped[str] = mapped_column(String(20), unique=True, index=True)
