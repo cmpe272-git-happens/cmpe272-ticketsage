@@ -64,7 +64,7 @@ Who: someone with IAM permissions (the account admin), because the stack creates
    cat ~/.ssh/id_ed25519.pub
    ```
 
-   Add the printed public key on GitHub: repo **Settings → Deploy keys → Add deploy key**, title `ticketsage-ec2`, leave "Allow write access" unchecked. Then clone over SSH and create `.env`:
+   Add the printed public key on GitHub: repo **Settings → Deploy keys → Add deploy key**, title `ticketsage-ec2`, leave "Allow write access" unchecked. If GitHub says "Deploy keys are disabled for this repository", an organization owner first enables them under **Organization settings → Member privileges → Deploy keys**. Then clone over SSH and create `.env`:
 
    ```bash
    ssh-keyscan github.com >> ~/.ssh/known_hosts
