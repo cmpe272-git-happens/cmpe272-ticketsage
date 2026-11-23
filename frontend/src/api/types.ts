@@ -103,6 +103,16 @@ export interface CommentCreate {
   is_internal: boolean
 }
 
+/** In-app notification written by the notification worker (docs/events.md). */
+export interface Notification {
+  id: number
+  user_id: number
+  ticket_id: number | null
+  message: string
+  read: boolean
+  created_at: string
+}
+
 /** GET /tickets/stats (admin only). */
 export interface TicketStats {
   by_status: Partial<Record<TicketStatus, number>>
