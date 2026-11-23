@@ -83,3 +83,14 @@ class GroupResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     name: str
+
+
+class NotificationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    user_id: int
+    ticket_id: int
+    event_type: str
+    message: str
+    read: bool
+    created_at: datetime

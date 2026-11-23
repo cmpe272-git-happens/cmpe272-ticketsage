@@ -8,11 +8,13 @@ from app.models.core import (
     User,
 )
 from app.models.kb import KBChunk, KBDocument
+from app.models.notification import Notification
 
 __all__ = [
     "AuditLog",
     "KBChunk",
     "KBDocument",
+    "Notification",
     "SLAPolicy",
     "SupportGroup",
     "Ticket",
