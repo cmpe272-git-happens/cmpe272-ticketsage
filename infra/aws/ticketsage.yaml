@@ -7,11 +7,13 @@ Description: >-
 Parameters:
   InstanceType:
     Type: String
-    Default: t3.medium
-    AllowedValues: [t3.medium, t3.large]
+    Default: m7i-flex.large
+    AllowedValues: [m7i-flex.large, c7i-flex.large, t3.medium, t3.large]
     Description: >-
-      t3.medium (2 vCPU, 4 GiB) is the smallest size that fits Postgres, the backend
-      with the embedding model, the workers and Caddy.
+      Needs at least 4 GiB for Postgres, the backend with the embedding model, the workers
+      and Caddy. m7i-flex.large (2 vCPU, 8 GiB) and c7i-flex.large (2 vCPU, 4 GiB) are
+      Free Tier eligible, which accounts on the AWS Free plan require; t3.medium/t3.large
+      only work on paid-plan accounts.
   SshCidr:
     Type: String
     Default: ""
