@@ -26,6 +26,8 @@ Open http://localhost:5173. The app starts against the **mock API**, so no backe
 
 After sign-in, each role lands on its own home page: employees on My tickets, agents on the queue, admins on the dashboard. The API enforces the same role rules with `403`s; the UI just hides what a role can't use.
 
+The **notifications bell** in the header shows everyone's unread count from `GET /notifications`. Clicking a notification marks it read (`PATCH /notifications/{id}/read`) and opens the ticket. The notification worker writes these in the background, so the bell checks for new ones every 10 seconds. In mock mode, ticket actions create notifications by the worker's rules (`docs/events.md`).
+
 It also runs in Docker Compose with the rest of the stack (`docker compose -f infra/docker-compose.yml up --build` from the repo root), with hot reload from the mounted source. There, the `VITE_*` settings come from the root `.env` instead of `frontend/.env.local`. After changing `package.json`, rebuild with `--renew-anon-volumes` so the container gets the new `node_modules`.
 
 ## Scripts
