@@ -10,7 +10,8 @@ depends_on = None
 
 def upgrade():
     op.execute(
-        "ALTER TABLE tickets ADD COLUMN IF NOT EXISTS sla_warning_sent BOOLEAN NOT NULL DEFAULT FALSE"
+        "ALTER TABLE tickets "
+        "ADD COLUMN IF NOT EXISTS sla_warning_sent BOOLEAN NOT NULL DEFAULT FALSE"
     )
     op.execute(
         "ALTER TABLE tickets ADD COLUMN IF NOT EXISTS sla_breached BOOLEAN NOT NULL DEFAULT FALSE"
