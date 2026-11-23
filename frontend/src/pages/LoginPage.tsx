@@ -2,13 +2,14 @@ import { type FormEvent, useState } from 'react'
 import { Navigate, useLocation } from 'react-router'
 
 import { ApiError } from '../api/client'
+import { homePath } from '../auth/roles'
 import { useAuth } from '../auth/useAuth'
 import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { TextField } from '../components/ui/fields'
 import { USE_MOCK_API } from '../config'
 import { ROLE_LABELS } from '../lib/labels'
-import { MOCK_PASSWORD, MOCK_USERS } from '../mocks/accounts'
+import { DEMO_ACCOUNTS, MOCK_PASSWORD } from '../mocks/accounts'
 
 interface FieldErrors {
   email?: string
@@ -34,7 +35,7 @@ export function LoginPage() {
 
   if (user) {
     const from = (location.state as { from?: string } | null)?.from
-    return <Navigate to={from && from !== '/login' ? from : '/tickets'} replace />
+    return <Navigate to={from && from !== '/login' ? from : homePath(user.role)} replace />
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -112,7 +113,7 @@ export function LoginPage() {
               the form.
             </p>
             <ul className="mt-3 grid gap-2 sm:grid-cols-3">
-              {MOCK_USERS.map((account) => (
+              {DEMO_ACCOUNTS.map((account) => (
                 <li key={account.id}>
                   <button
                     type="button"
