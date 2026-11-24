@@ -4,11 +4,11 @@ Safe to re-run: unchanged documents are skipped (content hash); changed ones are
 updated in place and their chunks replaced.
 Documents are never deleted unless you pass --prune.
 
-Usage (from backend/):
+Usage (from backend/; create the tables first with `alembic upgrade head`):
     python -m app.kb.ingest                    # ingest the repo's kb/ folder
     python -m app.kb.ingest --prune            # also remove docs and RT- tickets deleted from kb/
     python -m app.kb.ingest --query "VPN fails after password change"
-    python -m app.kb.ingest --create-tables    # dev only, until the Alembic migration exists
+    python -m app.kb.ingest --create-tables    # tests and quick local checks only (no Alembic)
 """
 
 import argparse
@@ -103,8 +103,8 @@ def default_kb_dir() -> Path:
 def create_kb_tables(connection: Connection) -> None:
     """Create the pgvector extension and KB tables if missing.
 
-    Temporary helper for local development and tests. Once the Alembic migration for
-    the KB tables exists, use ``alembic upgrade head`` instead.
+    For tests and quick local checks only. Real databases get the KB tables from the
+    Alembic migration (``alembic upgrade head``), which also records the schema version.
     """
     connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     Base.metadata.create_all(connection, tables=[KBDocument.__table__, KBChunk.__table__])
@@ -216,7 +216,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--create-tables",
         action="store_true",
-        help="Dev only: create the KB tables without Alembic",
+        help="Tests and local checks only: create the KB tables without Alembic",
     )
     parser.add_argument(
         "--prune",

@@ -106,6 +106,14 @@ python -m app.kb.ingest --query "Need access to Salesforce" --role employee
 python -m app.kb.ingest --query "Need access to Salesforce" --role agent
 ```
 
+## First-time setup
+
+```bash
+cd backend
+alembic upgrade head                             # creates the KB tables (and all others)
+python -m app.kb.ingest                          # loads kb/ into the database
+```
+
 ## After you change the KB
 
 ```bash
