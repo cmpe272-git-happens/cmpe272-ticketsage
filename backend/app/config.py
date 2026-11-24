@@ -27,8 +27,10 @@ class Settings(BaseSettings):
 
     # LLM (see app/ai/llm). "fake" needs no key and makes no network calls (tests, CI).
     llm_provider: str = "fake"  # fake | openai | anthropic
-    # Model for classification; empty means the provider's default (app/ai/llm/factory.py).
+    # Models for classification and RAG answers; empty means the provider's default
+    # (app/ai/llm/factory.py).
     llm_model_classify: str = ""
+    llm_model_rag: str = ""
     openai_api_key: str = ""
     anthropic_api_key: str = ""
     # Per request. The SDK retries network errors, 429 and 5xx this many times with backoff.

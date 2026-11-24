@@ -1,3 +1,4 @@
+from app.models.ai import AISuggestionRecord
 from app.models.core import (
     AuditLog,
     SLAPolicy,
@@ -11,6 +12,7 @@ from app.models.kb import KBChunk, KBDocument
 from app.models.notification import Notification
 
 __all__ = [
+    "AISuggestionRecord",
     "AuditLog",
     "KBChunk",
     "KBDocument",
