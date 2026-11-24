@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "description": "Short search questions with the KB document that should rank first (employee role). Used to check KB search after KB changes; baseline on 2026-11-20 with 100 docs: 25 of 26 first, 26 of 26 in the top 5.",
+  "questions": [
+    {
+      "question": "VPN fails after I changed my password",
+      "expected_doc": "KB-0001",
+      "role": "employee",
+      "demo": true
+    },
+    {
+      "question": "Need access to Salesforce",
+      "expected_doc": "KB-0016",
+      "role": "employee",
+      "demo": true
+    },
+    {
+      "question": "my laptop was stolen at the airport",
+      "expected_doc": "KB-0018",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "printer says offline",
+      "expected_doc": "KB-0009",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "Can't log in to Informatica BDM, user authentication failed",
+      "expected_doc": "KB-0021",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "I got a weird email asking me to verify my account",
+      "expected_doc": "KB-0025",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "my phone keeps asking me to approve sign-ins I didn't do",
+      "expected_doc": "KB-0026",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "OneDrive shows a red X on my files",
+      "expected_doc": "KB-0023",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "need a new test database in AWS",
+      "expected_doc": "KB-0028",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "Teams messages don't show up until I restart",
+      "expected_doc": "KB-0024",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "how do I set my out of office reply",
+      "expected_doc": "KB-0036",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "can I use my own USB stick on my laptop",
+      "expected_doc": "KB-0038",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "Excel crashes every time I open it",
+      "expected_doc": "KB-0041",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "my laptop won't turn on at all",
+      "expected_doc": "KB-0043",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "intranet site can't be reached from home",
+      "expected_doc": "KB-0044",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "it's my last day, what do I do with my laptop",
+      "expected_doc": "KB-0046",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "chrome says your connection is not private",
+      "expected_doc": "KB-0051",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "excel says macros have been blocked",
+      "expected_doc": "KB-0052",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "git push says permission denied publickey",
+      "expected_doc": "KB-0054",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "I need admin rights to install a tool",
+      "expected_doc": "KB-0063",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "my laptop battery is bulging",
+      "expected_doc": "KB-0074",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "I spilled coffee on my keyboard",
+      "expected_doc": "KB-0077",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "visitor needs wifi in the office",
+      "expected_doc": "KB-0083",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "the website I need is blocked by the company",
+      "expected_doc": "KB-0084",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "email bounced because the attachment is too big",
+      "expected_doc": "KB-0094",
+      "role": "employee",
+      "demo": false
+    },
+    {
+      "question": "we got an alert that our cloud bill is over budget",
+      "expected_doc": "KB-0097",
+      "role": "employee",
+      "demo": false
+    }
+  ]
+}
