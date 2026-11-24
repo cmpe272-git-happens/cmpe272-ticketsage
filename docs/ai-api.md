@@ -2,7 +2,7 @@
 
 How the frontend gets AI triage results, accepts or overrides them, and asks for self-service answers.
 
-- **Status:** `GET /tickets/{ticket_id}/ai-suggestion` is live (#45). Suggestions are created by the AI worker (#41); accept / override come in #49.
+- **Status:** `GET /tickets/{ticket_id}/ai-suggestion` (#45) and accept / override (#49) are live. Suggestions are created by the AI worker (#41).
 - **Source of truth in code:** `backend/app/ai/schemas.py` (Pydantic) and `backend/app/taxonomy.py` (shared values). A test checks that every example on this page is valid against those models.
 - **Owner:** Sukruti. Questions or changes: comment on #40.
 
@@ -212,10 +212,14 @@ Failed:
 |---|---|
 | `409 Conflict` | `suggestion_id` isn't the ticket's latest suggestion, **or** the ticket's category, priority or group was changed after the suggestion was created (stale) |
 | `409 Conflict` | The suggestion already has a decision (prevents double clicks and duplicate audit entries) |
-| `409 Conflict` | The suggestion is `pending` or `failed` |
-| `422` | A value outside the shared lists, or a `note` longer than 500 characters |
+| `409 Conflict` | The suggestion is `pending` or `failed` (including `timed_out`) |
+| `422` | A value outside the shared lists, a `note` longer than 500 characters, or a `support_group_id` that doesn't exist |
 
-Every accept and override writes an audit-log entry with the AI values, the agent's values, `model`, `prompt_version` and who decided.
+Every accept and override writes an audit-log entry (`ai_suggestion.accepted` / `ai_suggestion.overridden`) with the AI values, the values applied, the ticket's previous values, the `note`, `model`, `prompt_version` and who decided.
+
+- If the priority changes, the ticket's SLA due time is recalculated from when the ticket was created.
+- If the group changes, a `TicketAssigned` event is sent (same as `PATCH /tickets/{id}`).
+- The stale check reads the audit log: a `PATCH /tickets/{id}` that sent `category`, `priority` or `group_id`, or an earlier AI decision, after the suggestion was created.
 
 ### `POST /kb/suggest`
 
