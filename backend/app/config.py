@@ -25,6 +25,17 @@ class Settings(BaseSettings):
     # Folder with the KB markdown files. Empty means the repo's kb/ folder.
     kb_dir: str = ""
 
+    # LLM (see app/ai/llm). "fake" needs no key and makes no network calls (tests, CI).
+    llm_provider: str = "fake"  # fake | openai | anthropic
+    # Model for classification; empty means the provider's default (app/ai/llm/factory.py).
+    llm_model_classify: str = ""
+    openai_api_key: str = ""
+    anthropic_api_key: str = ""
+    # Per request. The SDK retries network errors, 429 and 5xx this many times with backoff.
+    llm_timeout_seconds: float = 30.0
+    llm_max_retries: int = 2
+    llm_max_output_tokens: int = 2048
+
     # Events / SQS (see docs/events.md). Empty endpoint means real AWS SQS.
     aws_region: str = "us-west-2"
     sqs_queue_name: str = "ticket-events"
