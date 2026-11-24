@@ -9,3 +9,5 @@ sentence-transformers>=3.0
 boto3>=1.35
 PyYAML>=6.0
 PyJWT>=2.9
+openai>=3.0
+anthropic>=2.0
