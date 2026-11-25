@@ -108,7 +108,15 @@ Who: someone with IAM permissions (the account admin), because the stack creates
    dc exec backend python -m app.kb.ingest --create-tables --prune
    ```
 
-6. Open the `AppUrl` output. The API is at `<AppUrl>/api/health` and Swagger at `<AppUrl>/api/docs`.
+6. Load the demo personas and tickets (see [Load demo data](../../README.md#load-demo-data) for the accounts):
+
+   ```bash
+   dc exec backend python seed.py --demo
+   ```
+
+   Right before a demo or rehearsal, run `dc exec backend python seed.py --demo --reset` to rebuild the demo tickets so their SLA timers start fresh.
+
+7. Open the `AppUrl` output. The API is at `<AppUrl>/api/health` and Swagger at `<AppUrl>/api/docs`.
 
 ### Check the event pipeline on AWS
 

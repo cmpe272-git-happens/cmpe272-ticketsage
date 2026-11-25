@@ -136,6 +136,26 @@ npm run dev        # http://localhost:5173
 
 See [frontend/README.md](frontend/README.md) for scripts, the mock API and how to point it at the real backend.
 
+### Load demo data
+
+Seed the support groups, SLA policies, test accounts and the demo data:
+
+```bash
+docker compose -f infra/docker-compose.yml exec backend python seed.py --demo
+```
+
+`--demo` adds named personas and 24 realistic tickets across every status, support group and priority, with status history, comments, audit log entries and notifications. Times are relative to when the seed runs: four open tickets are past 80% of their SLA (the SLA monitor warns on its next run), one crosses 80% about six minutes later, and two have already breached. Re-running it does nothing if the demo tickets exist; `python seed.py --demo --reset` deletes and rebuilds only the demo tickets (numbers 5001 to 5024, such as `INC-5001` and `REQ-5003`) so the SLA timers start fresh, which is what to run right before a demo.
+
+All accounts use the password `ticketsage`:
+
+| Persona | Email | Role |
+|---|---|---|
+| Priya Patel, Marcus Chen, Elena Rossi | `priya.patel@`, `marcus.chen@`, `elena.rossi@ticketsage.local` | Employees |
+| Sam Rivera (Network Ops), Aisha Khan (Service Desk), Diego Morales (Cloud), Jordan Lee (Identity & Access) | `sam.rivera@`, `aisha.khan@`, `diego.morales@`, `jordan.lee@ticketsage.local` | Agents |
+| Morgan Blake (IT manager) | `morgan.blake@ticketsage.local` | Admin |
+
+The numbered test accounts (`employee1..3`, `agent1..3`, `admin1..3`) are always created too.
+
 ### Deploy to AWS
 
 One CloudFormation stack creates the EC2 instance, the SQS queues and an IAM role, and the same Compose stack runs on it behind Caddy with HTTPS. See [infra/aws/README.md](infra/aws/README.md).
