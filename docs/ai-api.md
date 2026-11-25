@@ -2,7 +2,7 @@
 
 How the frontend gets AI triage results, accepts or overrides them, and asks for self-service answers.
 
-- **Status:** contract agreed for mocks. The real endpoints come in #41 (AI worker), #45 (RAG) and #49 (accept / override).
+- **Status:** `GET /tickets/{ticket_id}/ai-suggestion` is live (#45). Suggestions are created by the AI worker (#41); accept / override come in #49.
 - **Source of truth in code:** `backend/app/ai/schemas.py` (Pydantic) and `backend/app/taxonomy.py` (shared values). A test checks that every example on this page is valid against those models.
 - **Owner:** Sukruti. Questions or changes: comment on #40.
 
@@ -59,6 +59,10 @@ All endpoints need the bearer token. Wrong role → `403`. Errors use FastAPI's 
 
 `200` with the suggestion; `404` if the AI hasn't been asked about this ticket.
 
+- `resolution.sources` lists only the documents the answer cites (checked against the documents the AI was given), best match first.
+- `resolution` is `null` when no KB document matched (`needs_review`, `no_relevant_sources`) or the answer step failed; the classification is still shown.
+- `prompt_version` names both prompts, e.g. `classify_v1+rag_v1`.
+
 Ready:
 
 <!-- example: AISuggestion -->
@@ -82,7 +86,7 @@ Ready:
     ]
   },
   "model": "claude-haiku",
-  "prompt_version": "classify-v1",
+  "prompt_version": "classify_v1+rag_v1",
   "created_at": "2026-11-12T18:04:11Z",
   "decision": null,
   "decided_by": null,
@@ -127,7 +131,7 @@ Needs review (no matching KB doc, so no suggested fix):
   },
   "resolution": null,
   "model": "claude-haiku",
-  "prompt_version": "classify-v1",
+  "prompt_version": "classify_v1+rag_v1",
   "created_at": "2026-11-12T18:06:30Z",
   "decision": null,
   "decided_by": null,
@@ -179,7 +183,7 @@ Failed:
   },
   "resolution": null,
   "model": "claude-haiku",
-  "prompt_version": "classify-v1",
+  "prompt_version": "classify_v1+rag_v1",
   "created_at": "2026-11-12T18:04:11Z",
   "decision": "accepted",
   "decided_by": 7,
