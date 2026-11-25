@@ -58,6 +58,8 @@ TicketSage combines a structured enterprise ticket workflow with generative AI:
                               Prometheus + Grafana ◀───┘ (metrics, health, dashboards)
 ```
 
+The full write-up of the architecture, the AWS deployment, CI/CD and observability is in [docs/architecture.md](docs/architecture.md).
+
 ## Database
 
 TicketSage uses **PostgreSQL 16 with pgvector**: one database for tickets, users, SLA policies, audit records and the knowledge-base embeddings used for semantic search.
