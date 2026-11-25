@@ -5,9 +5,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.ai.schemas import AISuggestion
+from app.ai.decisions import DecisionError, DecisionOutcome, decide
+from app.ai.schemas import AcceptRequest, AISuggestion, OverrideRequest
 from app.ai.suggestions import latest_suggestion
+from app.api.tickets import emit
 from app.db import get_db
+from app.events import EventType
 from app.models.core import Ticket, User
 from app.security import require_roles
 
@@ -27,3 +30,49 @@ def get_ai_suggestion(
     if suggestion is None:
         raise HTTPException(status_code=404, detail="No AI suggestion for this ticket")
     return suggestion
+
+
+@router.post("/{ticket_id}/ai-suggestion/accept", response_model=AISuggestion)
+def accept_ai_suggestion(
+    ticket_id: int,
+    request: AcceptRequest,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(require_roles("agent", "admin"))],
+) -> AISuggestion:
+    """Apply the AI's category, priority and group to the ticket."""
+    return _decide(db, ticket_id, request.suggestion_id, user, None)
+
+
+@router.post("/{ticket_id}/ai-suggestion/override", response_model=AISuggestion)
+def override_ai_suggestion(
+    ticket_id: int,
+    request: OverrideRequest,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(require_roles("agent", "admin"))],
+) -> AISuggestion:
+    """Apply the agent's own values instead; the suggestion keeps the AI's values."""
+    return _decide(db, ticket_id, request.suggestion_id, user, request)
+
+
+def _decide(
+    db: Session,
+    ticket_id: int,
+    suggestion_id: int,
+    user: User,
+    override: OverrideRequest | None,
+) -> AISuggestion:
+    try:
+        outcome: DecisionOutcome = decide(db, ticket_id, suggestion_id, user.id, override=override)
+    except DecisionError as exc:
+        db.rollback()
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    db.commit()
+    if outcome.group_changed:
+        ticket = db.get(Ticket, ticket_id)
+        emit(
+            EventType.TICKET_ASSIGNED,
+            ticket,
+            user.id,
+            {"assignee_id": ticket.assignee_id, "group_id": ticket.group_id},
+        )
+    return outcome.suggestion
