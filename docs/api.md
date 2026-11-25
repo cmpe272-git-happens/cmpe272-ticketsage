@@ -44,4 +44,4 @@ Validation errors use FastAPI's `422` response. Missing or inaccessible tickets 
 
 ## Seed accounts
 
-The seed command creates `employee1..3`, `agent1..3`, and `admin1..3` at `@ticketsage.local`, all with password `ticketsage`, plus four support groups and four SLA policies. Run `alembic upgrade head` followed by `python seed.py` from `backend/`.
+The seed command creates `employee1..3`, `agent1..3`, and `admin1..3` at `@ticketsage.local`, all with password `ticketsage`, plus four support groups and four SLA policies. Run `alembic upgrade head` followed by `python seed.py` from `backend/`. `python seed.py --demo` also loads the demo personas and tickets (see the README, "Load demo data").
