@@ -33,6 +33,8 @@ The CI workflow (`.github/workflows/ci.yml`) runs on every pull request and ever
 - **Backend:** ruff, then pytest against Postgres 16 with pgvector
 - **Frontend:** the four checks above
 
+![CI run on main](ci-run-main.png)
+
 Latest run on `main`: [CI #61 for `de505a3`](https://github.com/cmpe272-git-happens/cmpe272-ticketsage/actions/runs/45537778285). **Success**: Backend (ruff + pytest) passed in 1m 38s and Frontend passed in 36s; the job summary shows "Test Files 10 passes, Test Results 44 passes".
 
 ## Still to add
