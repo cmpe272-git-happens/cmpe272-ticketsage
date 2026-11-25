@@ -82,7 +82,7 @@ Who: someone with IAM permissions (the account admin), because the stack creates
    | `JWT_SECRET` | a long random string: `openssl rand -hex 32` |
    | `POSTGRES_PASSWORD` | a random password, and the same one inside `DATABASE_URL` |
    | `ANTHROPIC_API_KEY` | the demo key (#3), when the AI features land |
-   | `VITE_USE_MOCK_API` | keep `true` until the backend's login and ticket endpoints exist (#13) |
+   | `VITE_USE_MOCK_API` | `false`, so the site uses the real backend (the default since the API landed in #129 to #134) |
 
    Leave `SQS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` as they are: the AWS override blanks them, so the app uses real SQS through the instance role.
 
@@ -148,7 +148,7 @@ Run `infra/aws/backup-db.sh <BackupBucket>` once by hand to check it. Restore wi
 
 ## Troubleshooting
 
-- **The site has no HTTPS certificate:** Caddy needs ports 80 and 443 open and the hostname to resolve to the instance. Check `dc logs frontend`. If sslip.io hits a Let's Encrypt limit, use `<ip-with-dashes>.nip.io` as `SITE_ADDRESS` (and in `CORS_ORIGINS`), then `dc up -d frontend`. `SITE_ADDRESS=:80` serves plain HTTP, but the mock API needs HTTPS, so the login page won't work on plain HTTP while `VITE_USE_MOCK_API=true`.
+- **The site has no HTTPS certificate:** Caddy needs ports 80 and 443 open and the hostname to resolve to the instance. Check `dc logs frontend`. If sslip.io hits a Let's Encrypt limit, use `<ip-with-dashes>.nip.io` as `SITE_ADDRESS` (and in `CORS_ORIGINS`), then `dc up -d frontend`. `SITE_ADDRESS=:80` serves plain HTTP (then use `http://` in `CORS_ORIGINS`). The mock API needs HTTPS, so leave `VITE_USE_MOCK_API=false` on plain HTTP.
 - **Workers can't reach SQS (`NoCredentialsError`):** the containers read the role's credentials through the instance metadata service. The stack sets the hop limit to 2 for that; check with `aws ec2 describe-instances --instance-ids <InstanceId> --query "Reservations[0].Instances[0].MetadataOptions"`.
 - **The build runs out of memory:** the stack adds 2 GB swap. If it still fails, use `m7i-flex.large` (8 GiB, the default) or `t3.large` on a paid plan.
 - **`The specified instance type is not eligible for Free Tier`:** the account is on the Free plan; use `m7i-flex.large` or `c7i-flex.large`. A failed first create leaves the stack in `ROLLBACK_COMPLETE`; delete it (`aws cloudformation delete-stack ...`) before deploying again.

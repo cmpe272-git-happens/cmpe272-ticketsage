@@ -54,7 +54,7 @@ services:
       context: ../frontend
       dockerfile: Dockerfile.prod
       args:
-        VITE_USE_MOCK_API: ${VITE_USE_MOCK_API:-true}
+        VITE_USE_MOCK_API: ${VITE_USE_MOCK_API:-false}
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env (see infra/aws/README.md)}
     ports: !override
