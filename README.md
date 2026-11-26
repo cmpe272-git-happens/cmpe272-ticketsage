@@ -158,6 +158,8 @@ All accounts use the password `ticketsage`:
 
 The numbered test accounts (`employee1..3`, `agent1..3`, `admin1..3`) are always created too.
 
+The step-by-step demo (presenters, timing, exact clicks and inputs) is in [docs/demo-script.md](docs/demo-script.md).
+
 ### Deploy to AWS
 
 One CloudFormation stack creates the EC2 instance, the SQS queues and an IAM role, and the same Compose stack runs on it behind Caddy with HTTPS. See [infra/aws/README.md](infra/aws/README.md).
