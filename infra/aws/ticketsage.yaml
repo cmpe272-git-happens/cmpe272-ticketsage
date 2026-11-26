@@ -1,8 +1,9 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   TicketSage demo environment (CMPE 272): one EC2 instance running Docker Compose,
-  the ticket-events SQS queue with its dead-letter queue, an IAM role scoped to them,
-  and an S3 bucket for nightly database backups. See infra/aws/README.md.
+  the ticket-events SNS topic fanning out to the ticket-events and ai-events SQS queues
+  (each with a dead-letter queue), an IAM role scoped to them, and an S3 bucket for
+  nightly database backups. See infra/aws/README.md.
 
 Parameters:
   InstanceType:
@@ -27,7 +28,11 @@ Parameters:
   QueueName:
     Type: String
     Default: ticket-events
-    Description: Must match SQS_QUEUE_NAME in the app's .env.
+    Description: Must match SQS_QUEUE_NAME in the app's .env. Also the SNS topic name.
+  AiQueueName:
+    Type: String
+    Default: ai-events
+    Description: Queue the AI worker reads (TicketCreated and TicketResolved only).
   ImageId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
@@ -39,6 +44,13 @@ Conditions:
 
 Resources:
   # --- Messaging (same settings as infra/localstack/init-sqs.sh) ---
+  # The API publishes each event once to the topic; SNS copies it to every subscribed
+  # queue, so each worker has its own queue and never takes another worker's messages.
+
+  TicketEventsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Ref QueueName
 
   TicketEventsDLQ:
     Type: AWS::SQS::Queue
@@ -54,6 +66,58 @@ Resources:
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt TicketEventsDLQ.Arn
         maxReceiveCount: 3
+
+  AiEventsDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${AiQueueName}-dlq"
+      MessageRetentionPeriod: 1209600
+
+  AiEventsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Ref AiQueueName
+      VisibilityTimeout: 30
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt AiEventsDLQ.Arn
+        maxReceiveCount: 3
+
+  # Raw message delivery: each queue gets the event JSON and its message attributes as
+  # published, so the notification worker reads them exactly as before SNS.
+  TicketEventsSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref TicketEventsTopic
+      Protocol: sqs
+      Endpoint: !GetAtt TicketEventsQueue.Arn
+      RawMessageDelivery: true
+
+  AiEventsSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref TicketEventsTopic
+      Protocol: sqs
+      Endpoint: !GetAtt AiEventsQueue.Arn
+      RawMessageDelivery: true
+      FilterPolicy:
+        event_type: [TicketCreated, TicketResolved]
+
+  # Lets this topic (and nothing else) deliver to the two queues.
+  TopicToQueuesPolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref TicketEventsQueue, !Ref AiEventsQueue]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: sns.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: [!GetAtt TicketEventsQueue.Arn, !GetAtt AiEventsQueue.Arn]
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !Ref TicketEventsTopic
 
   # --- Backups ---
 
@@ -80,7 +144,7 @@ Resources:
   InstanceRole:
     Type: AWS::IAM::Role
     Properties:
-      Description: TicketSage EC2 instance role (SQS, backups, Session Manager)
+      Description: TicketSage EC2 instance role (SNS, SQS, backups, Session Manager)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -107,6 +171,15 @@ Resources:
                 Resource:
                   - !GetAtt TicketEventsQueue.Arn
                   - !GetAtt TicketEventsDLQ.Arn
+                  - !GetAtt AiEventsQueue.Arn
+                  - !GetAtt AiEventsDLQ.Arn
+        - PolicyName: ticketsage-sns
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref TicketEventsTopic
         - PolicyName: ticketsage-backups
           PolicyDocument:
             Version: "2012-10-17"
@@ -226,5 +299,12 @@ Outputs:
     Value: !Ref TicketEventsQueue
   DeadLetterQueueUrl:
     Value: !Ref TicketEventsDLQ
+  TopicArn:
+    Description: SNS_TOPIC_ARN for the app's .env
+    Value: !Ref TicketEventsTopic
+  AiQueueUrl:
+    Value: !Ref AiEventsQueue
+  AiDeadLetterQueueUrl:
+    Value: !Ref AiEventsDLQ
   BackupBucket:
     Value: !Ref BackupBucket
