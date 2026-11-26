@@ -16,9 +16,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app.ai.classify import PROMPT_VERSION as CLASSIFY_PROMPT
 from app.ai.classify import fake_classification_reply
 from app.ai.llm.base import LLMError
 from app.ai.llm.fake import FakeLLM
+from app.ai.rag import PROMPT_VERSION as RAG_PROMPT
 from app.ai.rag import fake_rag_reply
 from app.db import Base, engine
 from app.events.schemas import EventType, TicketEvent
@@ -154,7 +156,8 @@ def test_ticket_created_gets_a_suggestion_with_sources(sqs, session_factory, db)
     assert record.category == "network"
     assert record.support_group_id is not None
     assert record.sources[0]["doc_id"] == "KB-9001"
-    assert record.prompt_version == "classify_v1+rag_v1"
+    # The current prompts, whichever versions they are.
+    assert record.prompt_version == f"{CLASSIFY_PROMPT}+{RAG_PROMPT}"
     assert queue_size(sqs) == 0  # deleted after the commit
 
 
