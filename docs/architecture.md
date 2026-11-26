@@ -154,9 +154,9 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and every
 
 ### 3.3 Continuous delivery
 
-Deployment is currently a two-command manual step on the instance (`git pull`, then `docker compose … up -d --build`).
+When CI passes on `main`, the **Deploy** workflow (`.github/workflows/deploy.yml`) deploys that commit to the EC2 instance. It signs in to AWS with GitHub's short-lived OIDC token, as an IAM role that trusts only this repository's `main` branch and may only send commands to the instance, so no AWS keys or SSH keys are stored anywhere. Through Session Manager it runs `infra/aws/deploy.sh`, which fast-forwards the checkout, rebuilds and restarts the changed containers, waits for the backend health check, creates any new tables and re-ingests the knowledge base when `kb/` changed; the workflow then checks `/api/health` on the public URL. Setup and details: [infra/aws/README.md](../infra/aws/README.md), section 4.
 
-**Not built yet:** a GitHub Actions deploy workflow that runs those steps on every merge to `main` (#35), and a coverage report in CI (#72). Branch protection on `main` is not available on the organization's free plan for a private repository, so the review rule is a team agreement rather than an enforced setting.
+**Not built yet:** a coverage report in CI (#72). Branch protection on `main` is not available on the organization's free plan for a private repository, so the review rule is a team agreement rather than an enforced setting.
 
 ---
 

@@ -162,7 +162,7 @@ The step-by-step demo (presenters, timing, exact clicks and inputs) is in [docs/
 
 ### Deploy to AWS
 
-One CloudFormation stack creates the EC2 instance, the SQS queues and an IAM role, and the same Compose stack runs on it behind Caddy with HTTPS. See [infra/aws/README.md](infra/aws/README.md).
+One CloudFormation stack creates the EC2 instance, the SQS queues and an IAM role, and the same Compose stack runs on it behind Caddy with HTTPS. See [infra/aws/README.md](infra/aws/README.md). After CI passes on `main`, GitHub Actions deploys it to the instance automatically (section 4 there).
 
 ### Run tests
 
