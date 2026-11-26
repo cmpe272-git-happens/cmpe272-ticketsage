@@ -86,3 +86,28 @@ def test_retrieval_questions_point_to_visible_docs(kb_docs: dict[str, str]) -> N
         # Employees only see "everyone" documents.
         if q["role"] == "employee":
             assert kb_docs[q["expected_doc"]] == "everyone", q["question"]
+
+
+# --- Hold-out tickets (docs/eval/holdout_tickets.json) --------------------------------------
+
+
+@pytest.fixture(scope="module")
+def holdout() -> list[dict]:
+    return json.loads((EVAL_DIR / "holdout_tickets.json").read_text(encoding="utf-8"))["tickets"]
+
+
+def test_holdout_ids_are_unique_and_separate(holdout: list[dict]) -> None:
+    ids = [t["id"] for t in holdout]
+    assert len(ids) == len(set(ids)) and all(i.startswith("HO-") for i in ids)
+
+
+def test_holdout_fields_and_sources_are_valid(holdout: list[dict], kb_docs: dict[str, str]) -> None:
+    test_fields_and_values_are_allowed(holdout)
+    test_expected_sources_exist(holdout, kb_docs)
+
+
+def test_holdout_is_new_material(holdout: list[dict], tickets: list[dict]) -> None:
+    # Not copies of the eval set or of resolved tickets, or it would not be a fair check.
+    eval_titles = {t["title"].lower() for t in tickets}
+    assert not {t["title"].lower() for t in holdout} & eval_titles
+    test_tickets_are_not_copied_from_resolved_tickets(holdout)
