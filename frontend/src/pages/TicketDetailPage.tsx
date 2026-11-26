@@ -81,6 +81,14 @@ export function TicketDetailPage() {
             <StatusBadge status={ticket.status} />
             <PriorityBadge priority={ticket.priority} />
             <SlaBadge ticket={ticket} />
+            {user!.role === 'admin' && (
+              <Link
+                to={`/audit?ticket=${encodeURIComponent(ticket.number)}`}
+                className="ml-auto text-sm font-medium text-indigo-700 hover:underline"
+              >
+                View audit trail
+              </Link>
+            )}
           </div>
         </div>
       </div>

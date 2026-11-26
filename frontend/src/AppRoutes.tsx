@@ -5,6 +5,7 @@ import { RequireRole } from './auth/RequireRole'
 import { homePath } from './auth/roles'
 import { useAuth } from './auth/useAuth'
 import { Layout } from './components/Layout'
+import { AuditLogPage } from './pages/AuditLogPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
 import { MyTicketsPage } from './pages/MyTicketsPage'
@@ -48,6 +49,14 @@ export function AppRoutes() {
           element={
             <RequireRole roles={['admin']}>
               <DashboardPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/audit"
+          element={
+            <RequireRole roles={['admin']}>
+              <AuditLogPage />
             </RequireRole>
           }
         />

@@ -7,6 +7,7 @@
 import { delay, http, HttpResponse } from 'msw'
 
 import type {
+  AuditActorType,
   CommentCreate,
   LoginRequest,
   OverrideRequest,
@@ -108,6 +109,36 @@ export const handlers = [
   http.patch(
     url('/notifications/:id/read'),
     authed(({ params, user }) => HttpResponse.json(db.markNotificationRead(Number(params.id), user))),
+  ),
+
+  http.get(url('/audit/actors'), authed(({ user }) => HttpResponse.json(db.auditActors(user)))),
+
+  http.get(
+    url('/audit'),
+    authed(({ request, user }) => {
+      const query = new URL(request.url).searchParams
+      const number = (name: string) => (query.has(name) ? Number(query.get(name)) : undefined)
+      const actorType = query.get('actor_type') ?? undefined
+      if (actorType !== undefined && actorType !== 'human' && actorType !== 'system') {
+        return validationError('actor_type', "Input should be 'human' or 'system'")
+      }
+      const limit = number('limit') ?? 50
+      if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
+        return validationError('limit', 'Input should be between 1 and 200')
+      }
+      return HttpResponse.json(
+        db.auditLog(
+          {
+            ticket_number: query.get('ticket_number') ?? undefined,
+            actor_id: number('actor_id'),
+            actor_type: actorType as AuditActorType | undefined,
+            limit,
+            offset: number('offset') ?? 0,
+          },
+          user,
+        ),
+      )
+    }),
   ),
 
   // Fixed paths first, so they are not taken for a ticket id.
