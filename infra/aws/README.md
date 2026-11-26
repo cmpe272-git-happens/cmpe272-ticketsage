@@ -1,8 +1,7 @@
 # Deploying TicketSage to AWS
 
 One EC2 instance runs the same Docker Compose stack as local development, with real SQS
-instead of LocalStack (with SNS fanning events out to each worker's queue) and Caddy serving
-the web app over HTTPS. Everything is created by
+instead of LocalStack and Caddy serving the web app over HTTPS. Everything is created by
 one CloudFormation stack, [`ticketsage.yaml`](ticketsage.yaml), in **us-west-2**.
 
 ```
@@ -10,9 +9,7 @@ Browser ──HTTPS──▶ Caddy (frontend container, ports 80/443)
                      ├─ /        static React build
                      └─ /api/*   ──▶ backend:8000 (FastAPI) ──▶ db (Postgres + pgvector)
                                         │
-                     backend ──▶ SNS ticket-events ──┬──▶ SQS ticket-events ──▶ notification-worker
-                                                     └──▶ SQS ai-events     ──▶ ai-worker (#41)
-                     (each queue has a -dlq dead-letter queue)
+                     notification-worker ◀── SQS ticket-events ──▶ ticket-events-dlq
 ```
 
 | Created by the stack | Notes |
@@ -20,9 +17,8 @@ Browser ──HTTPS──▶ Caddy (frontend container, ports 80/443)
 | EC2 `m7i-flex.large` (2 vCPU, 8 GiB), Amazon Linux 2023, 30 GB gp3 | Docker, Compose and git installed at first boot, 2 GB swap. Free Tier eligible, which accounts on the AWS **Free plan** require (t3.medium is rejected there) |
 | Elastic IP | Fixed address, so the URL survives stop/start |
 | Security group | 80 and 443 open; 22 only if you pass `SshCidr` |
-| SNS topic `ticket-events` | The backend publishes each event once; SNS copies it to both queues (raw message delivery). `ai-events` only gets `TicketCreated` and `TicketResolved` |
-| SQS `ticket-events`, `ai-events` and their `-dlq` queues | Same settings as LocalStack: 30 s visibility, DLQ after 3 receives, DLQ keeps 14 days |
-| IAM role on the instance | Only publishing to the topic, the queues, the backup bucket and Session Manager. **No access keys anywhere** |
+| SQS `ticket-events` + `ticket-events-dlq` | Same settings as LocalStack: 30 s visibility, DLQ after 3 receives, DLQ keeps 14 days |
+| IAM role on the instance | Only the two queues, the backup bucket and Session Manager. **No access keys anywhere** |
 | S3 backup bucket | Private, encrypted, deletes backups after 14 days |
 
 **Cost:** on the Free plan, usage comes out of the account's free credits. On a paid plan, m7i-flex.large is about $0.10/hour (about $2.50 a day) plus disk and the public IP; pass `InstanceType=t3.medium` there to halve it. SQS and S3 stay within pennies. Stop the instance between rehearsals to pay only for disk and the IP (about $0.20 a day).
@@ -85,8 +81,7 @@ Who: someone with IAM permissions (the account admin), because the stack creates
    | `CORS_ORIGINS` | `https://` + the same hostname |
    | `JWT_SECRET` | a long random string: `openssl rand -hex 32` |
    | `POSTGRES_PASSWORD` | a random password, and the same one inside `DATABASE_URL` |
-   | `SNS_TOPIC_ARN` | the stack's `TopicArn` output (add this line). Without it, events go straight to the `ticket-events` queue and the AI worker gets nothing |
-| `ANTHROPIC_API_KEY` | the demo key (#3), when the AI features land |
+   | `ANTHROPIC_API_KEY` | the demo key (#3), when the AI features land |
    | `VITE_USE_MOCK_API` | keep `true` until the backend's login and ticket endpoints exist (#13) |
 
    Leave `SQS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` as they are: the AWS override blanks them, so the app uses real SQS through the instance role.
@@ -131,23 +126,7 @@ dc logs --tail 5 notification-worker          # "Handled TicketCreated ... 1 not
 dc exec db psql -U ticketsage -d ticketsage -c "select user_id, message from notifications order by id desc limit 3"
 ```
 
-## 3. Updating the stack (when `ticketsage.yaml` changes)
-
-Needed once for the SNS fan-out (topic, `ai-events` queues, subscriptions, IAM). It adds and updates resources in place: the instance, its disk and the Elastic IP are **not** replaced.
-
-1. Back up the database first: `infra/aws/backup-db.sh <BackupBucket>` (on the instance).
-2. In CloudShell, upload the new `ticketsage.yaml` and run the same command as step 1 above. Check the change set first if you like:
-   ```bash
-   aws cloudformation deploy --region us-west-2 --stack-name ticketsage \
-     --template-file ticketsage.yaml --capabilities CAPABILITY_IAM
-   aws cloudformation describe-stacks --region us-west-2 --stack-name ticketsage \
-     --query "Stacks[0].Outputs[?OutputKey=='TopicArn'].OutputValue" --output text
-   ```
-   If the update fails, CloudFormation rolls back and the old setup keeps running.
-3. On the instance, add `SNS_TOPIC_ARN=<TopicArn>` to `.env`, then `git pull` and `dc up -d --build` (next section).
-4. Check the fan-out: publish a test event (see "Check the event pipeline on AWS" above), then `dc logs --tail 5 notification-worker`; and look at the AI queue with `aws sqs get-queue-attributes --queue-url <AiQueueUrl> --attribute-names ApproximateNumberOfMessages` (1 until the AI worker reads it).
-
-## 4. Updating to the latest `main`
+## 3. Updating to the latest `main`
 
 ```bash
 cd ~/cmpe272-ticketsage
@@ -157,7 +136,7 @@ dc up -d --build
 
 The GitHub Actions deploy on merge (#35) will run these same steps.
 
-## 5. Nightly database backup
+## 4. Nightly database backup
 
 ```bash
 crontab -e
