@@ -16,6 +16,7 @@ import type {
 } from '../api/types'
 import { API_BASE_URL } from '../config'
 import { db, MockApiError } from './db'
+import { selfServiceAnswer } from './kb'
 
 const TICKET_TYPES = ['incident', 'request']
 const CATEGORIES = ['access', 'software', 'hardware', 'network', 'email', 'cloud', 'security', 'other']
@@ -191,6 +192,18 @@ export const handlers = [
   http.get(
     url('/tickets/:id'),
     authed(({ params, user }) => HttpResponse.json(db.getTicket(ticketId(params), user))),
+  ),
+
+  http.post(
+    url('/kb/suggest'),
+    authed(async ({ request }) => {
+      const body = await jsonBody<{ text: string }>(request)
+      const text = typeof body.text === 'string' ? body.text : ''
+      if (text.length < 10 || text.length > 2000) {
+        return validationError('text', 'Text must be 10 to 2000 characters')
+      }
+      return HttpResponse.json(selfServiceAnswer(text))
+    }),
   ),
 
   http.patch(
