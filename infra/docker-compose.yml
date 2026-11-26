@@ -99,25 +99,6 @@ services:
     # Let the current 20 s SQS long poll finish before Docker kills the worker.
     stop_grace_period: 25s
 
-  # AI triage (#41): reads the ai-events queue (TicketCreated), classifies each new ticket,
-  # suggests a fix from the KB and saves it to ai_suggestions. Uses LLM_PROVIDER from .env
-  # (fake by default, so it runs without a key). Follow it with:
-  #   docker compose -f infra/docker-compose.yml logs -f ai-worker
-  ai-worker:
-    build: ../backend
-    <<: *env-files
-    command: python -m app.workers.ai
-    volumes:
-      - ../backend:/app
-    depends_on:
-      db:
-        condition: service_healthy
-      localstack:
-        condition: service_healthy
-    restart: unless-stopped
-    # A triage takes a few seconds on top of the 20 s long poll.
-    stop_grace_period: 40s
-
   frontend:
     build: ../frontend
     <<: *env-files
