@@ -295,3 +295,46 @@ def test_backfill_with_a_real_llm_needs_confirm(monkeypatch) -> None:
     monkeypatch.setattr(ai, "make_sqs_client", lambda s: None)
 
     assert ai.main(["--backfill"]) == 2
+
+
+def test_ticket_with_only_a_pending_row_is_picked_up(sqs, session_factory, db) -> None:
+    # The API saves a pending row with every ticket; if the event is lost, it stays pending.
+    stuck = add_ticket(db, created_at=NOW - timedelta(minutes=5))
+    db.add(AISuggestionRecord(ticket_id=stuck.id, status="pending"))
+    db.commit()
+
+    assert make_worker(sqs, session_factory).sweep(now=NOW) == 1
+
+    [record] = suggestions(db, stuck)
+    assert record.status == "ready"
+
+
+# --- API: a pending suggestion is saved with the ticket -----------------------------------
+
+
+def test_creating_a_ticket_saves_a_pending_suggestion(session_factory, db, monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from app.db import get_db
+    from app.main import app
+    from app.models.core import SLAPolicy
+    from app.security import current_user
+
+    SLAPolicy.__table__.create(db.connection(), checkfirst=True)
+    employee = User(name="E", email="e-api@corp.example", password_hash="x", role="employee")
+    db.add(employee)
+    db.commit()
+    monkeypatch.setattr("app.api.tickets.emit", lambda *args, **kwargs: None)
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[current_user] = lambda: employee
+    try:
+        response = TestClient(app).post(
+            "/tickets",
+            json={"type": "incident", "title": "VPN down", "description": "VPN fails since today"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 201
+    ticket = db.get(Ticket, response.json()["id"])
+    assert [r.status for r in suggestions(db, ticket)] == ["pending"]

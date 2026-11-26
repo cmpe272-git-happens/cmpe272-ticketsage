@@ -3,7 +3,8 @@
 Long-polls the ai-events queue, which gets TicketCreated and TicketResolved from the
 ticket-events SNS topic (docs/events.md). For each new ticket:
 
-1. Save a ``pending`` suggestion, so the AI panel shows "AI is analysing this ticket".
+1. Use the ``pending`` suggestion saved with the ticket (or save one, e.g. for tickets
+   created before this), so the AI panel shows "AI is analysing this ticket".
 2. Mask the ticket (PII and secrets, plus the requester's name and username).
 3. Classify it, then suggest a fix from the knowledge base with cited sources (RAG).
 4. Fill in the suggestion and write an ``ai_suggestion.created`` audit entry.
@@ -13,8 +14,12 @@ JSON, an unknown schema version, a database error) is left on the queue, so SQS 
 it and moves it to ai-events-dlq after 3 receives. LLM errors are not failures here: they
 are saved as a ``failed`` suggestion, so the agent handles the ticket manually.
 
+The API saves the ``pending`` suggestion together with the ticket, so the AI panel shows
+"AI is analysing" from the start; the worker fills that row in.
+
 Safety net: every AI_WORKER_SWEEP_SECONDS the worker also looks for recent open tickets
-with no suggestion at all (for example when publishing the event failed) and triages them.
+with no finished suggestion (none, or only ``pending``), for example when publishing the
+event failed, and triages them.
 
 Usage (from backend/):
     python -m app.workers.ai                       # run until stopped (Ctrl+C)
@@ -219,10 +224,11 @@ class AIWorker:
             return record.status
 
     def sweep(self, *, now: datetime | None = None, window: timedelta | None = SWEEP_WINDOW) -> int:
-        """Triage open tickets that have no suggestion at all. Returns how many were done.
+        """Triage open tickets with no finished suggestion. Returns how many were done.
 
-        Catches tickets whose TicketCreated event never arrived. ``window=None`` looks at
-        every open ticket (--backfill).
+        Catches tickets whose TicketCreated event never arrived: they have no suggestion,
+        or only the ``pending`` row the API saved. ``window=None`` looks at every open
+        ticket (--backfill).
         """
         now = now or datetime.now(UTC)
         query = (
@@ -230,7 +236,10 @@ class AIWorker:
             .where(
                 Ticket.status.not_in(CLOSED_STATUSES),
                 Ticket.created_at <= now - SWEEP_GRACE,
-                ~exists().where(AISuggestionRecord.ticket_id == Ticket.id),
+                ~exists().where(
+                    AISuggestionRecord.ticket_id == Ticket.id,
+                    AISuggestionRecord.status != AISuggestionStatus.PENDING.value,
+                ),
             )
             .order_by(Ticket.created_at)
         )
