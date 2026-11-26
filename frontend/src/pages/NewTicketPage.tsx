@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router'
 
 import { createTicket, ticketKeys } from '../api/tickets'
 import type { Ticket, TicketCategory, TicketCreate, TicketPriority, TicketType } from '../api/types'
+import { SelfServiceSuggestion } from '../components/tickets/SelfServiceSuggestion'
 import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { buttonClasses } from '../components/ui/buttonClasses'
@@ -64,6 +65,10 @@ export function NewTicketPage() {
       navigate('/tickets', { state: { created: ticket.number } })
     },
   })
+
+  // Look for a self-service answer once the description says enough to search on.
+  const description = form.description.trim()
+  const suggestText = description.length >= DESCRIPTION_MIN ? `${form.title.trim()}\n\n${description}` : ''
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -150,6 +155,11 @@ export function NewTicketPage() {
           value={form.description}
           onChange={(event) => update('description', event.target.value)}
           error={errors.description}
+        />
+
+        <SelfServiceSuggestion
+          text={suggestText}
+          onSolved={() => navigate('/tickets', { state: { selfServed: true } })}
         />
 
         <div className="grid gap-4 sm:grid-cols-2">
