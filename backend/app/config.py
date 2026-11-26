@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     # Events / SQS (see docs/events.md). Empty endpoint means real AWS SQS.
     aws_region: str = "us-west-2"
     sqs_queue_name: str = "ticket-events"
+    # Queue the AI worker reads: TicketCreated and TicketResolved from the SNS topic.
+    sqs_ai_queue_name: str = "ai-events"
     sqs_endpoint_url: str = ""
     # Only needed for LocalStack ("test"/"test"). Leave empty on AWS to use the IAM role.
     aws_access_key_id: str = ""
@@ -50,6 +52,9 @@ class Settings(BaseSettings):
     event_publish_backoff_seconds: float = 0.2
     # Notification worker: seconds each SQS long poll waits for messages (max 20).
     notification_wait_seconds: int = 20
+    ai_worker_wait_seconds: int = 20
+    # How often the AI worker looks for recent tickets with no suggestion (safety net).
+    ai_worker_sweep_seconds: float = 60.0
 
     @property
     def cors_origin_list(self) -> list[str]:

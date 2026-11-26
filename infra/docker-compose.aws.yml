@@ -49,6 +49,14 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  ai-worker:
+    environment: *aws-env
+    volumes: !reset []
+    depends_on: !override
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
   frontend:
     build:
       context: ../frontend
