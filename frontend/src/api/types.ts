@@ -122,6 +122,39 @@ export interface TicketStats {
   ai_acceptance_rate: number
 }
 
+// Audit log (admin only): backend/app/api/audit.py
+
+/** "system" is entries with no person: AI suggestions and SLA breaches. */
+export type AuditActorType = 'human' | 'system'
+
+export interface AuditEntry {
+  id: number
+  created_at: string
+  /** e.g. "ticket.status_changed", "ai_suggestion.accepted" */
+  action: string
+  actor_id: number | null
+  actor_name: string | null
+  actor_role: Role | null
+  entity_type: string
+  entity_id: number
+  ticket_number: string | null
+  details: Record<string, unknown>
+}
+
+/** GET /audit: one page of entries, newest first, and how many match in total. */
+export interface AuditPage {
+  items: AuditEntry[]
+  total: number
+}
+
+export interface AuditFilters {
+  ticket_number?: string
+  actor_id?: number
+  actor_type?: AuditActorType
+  limit?: number
+  offset?: number
+}
+
 // AI suggestions: docs/ai-api.md
 
 export type AISuggestionStatus = 'pending' | 'ready' | 'needs_review' | 'failed'

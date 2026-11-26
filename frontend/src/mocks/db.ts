@@ -9,6 +9,9 @@ import type {
   AIClassification,
   AIResolution,
   AISuggestion,
+  AuditEntry,
+  AuditFilters,
+  AuditPage,
   Comment,
   Notification,
   OverrideRequest,
@@ -365,15 +368,113 @@ function guessClassification(ticket: Ticket): AIClassification {
   }
 }
 
+/** One audit_log row (backend/app/models/core.py). actor_id null means the system or the AI. */
+interface AuditRow {
+  id: number
+  created_at: string
+  action: string
+  actor_id: number | null
+  ticket_id: number
+  details: Record<string, unknown>
+}
+
+/** Details of ai_suggestion.created, as the AI worker writes them (labels and ids only). */
+function aiCreatedDetails(suggestion: AISuggestion): Record<string, unknown> {
+  const c = suggestion.classification
+  return {
+    suggestion_id: suggestion.id,
+    status: suggestion.status,
+    status_reason: suggestion.status_reason,
+    category: c?.category ?? null,
+    priority: c?.priority ?? null,
+    support_group_id: c?.support_group.id ?? null,
+    confidence: c?.confidence ?? null,
+    sources: suggestion.resolution?.sources.map((source) => source.doc_id) ?? [],
+    model: suggestion.model,
+    prompt_version: suggestion.prompt_version,
+  }
+}
+
+function aiValues(suggestion: AISuggestion) {
+  const c = suggestion.classification!
+  return { category: c.category, priority: c.priority, group_id: c.support_group.id, confidence: c.confidence }
+}
+
+/** The audit entries the seed data would have left behind. */
+function seedAudit(): AuditRow[] {
+  const rows: Array<Omit<AuditRow, 'id'>> = []
+  for (const ticket of tickets) {
+    rows.push({
+      created_at: ticket.created_at,
+      action: 'ticket.created',
+      actor_id: ticket.requester_id,
+      ticket_id: ticket.id,
+      details: { number: ticket.number },
+    })
+  }
+  for (const suggestion of suggestions) {
+    if (suggestion.status === 'pending') continue
+    rows.push({
+      created_at: suggestion.created_at,
+      action: 'ai_suggestion.created',
+      actor_id: null,
+      ticket_id: suggestion.ticket_id,
+      details: aiCreatedDetails(suggestion),
+    })
+    if (suggestion.decision && suggestion.decided_at) {
+      const ticket = tickets.find((t) => t.id === suggestion.ticket_id)!
+      rows.push({
+        created_at: suggestion.decided_at,
+        action: `ai_suggestion.${suggestion.decision}`,
+        actor_id: suggestion.decided_by,
+        ticket_id: suggestion.ticket_id,
+        details: {
+          suggestion_id: suggestion.id,
+          ai: aiValues(suggestion),
+          applied: { category: ticket.category, priority: ticket.priority, group_id: ticket.group_id },
+          note: null,
+        },
+      })
+    }
+  }
+  for (const comment of comments) {
+    rows.push({
+      created_at: comment.created_at,
+      action: 'ticket.comment_added',
+      actor_id: comment.author_id,
+      ticket_id: comment.ticket_id,
+      details: { comment_id: comment.id },
+    })
+  }
+  return rows.map((row, index) => ({ id: index + 1, ...row }))
+}
+
 let tickets = seedTickets()
 let comments = seedComments()
 let suggestions = seedSuggestions()
 let notifications = seedNotifications()
+let auditRows = seedAudit()
 /** When each pending suggestion becomes ready (mock AI latency). */
 let readyAt = new Map<number, number>()
 
 function nextId(rows: Array<{ id: number }>): number {
   return Math.max(0, ...rows.map((row) => row.id)) + 1
+}
+
+/** Like audit() in backend/app/services/tickets.py. */
+function audit(actorId: number | null, action: string, ticketId: number, details: Record<string, unknown>): void {
+  auditRows.push({
+    id: nextId(auditRows),
+    created_at: new Date().toISOString(),
+    action,
+    actor_id: actorId,
+    ticket_id: ticketId,
+    details,
+  })
+}
+
+function requireAdmin(user: User): void {
+  if (user.role !== 'admin') throw new MockApiError(403, 'Insufficient role')
 }
 
 /**
@@ -423,6 +524,7 @@ function latestSuggestion(ticketId: number): AISuggestion | null {
       model: 'claude-haiku',
       prompt_version: 'classify-v1',
     } satisfies Partial<AISuggestion>)
+    audit(null, 'ai_suggestion.created', ticketId, aiCreatedDetails(latest))
   }
   return latest
 }
@@ -448,6 +550,7 @@ export const db = {
     comments = seedComments()
     suggestions = seedSuggestions()
     notifications = seedNotifications()
+    auditRows = seedAudit()
     readyAt = new Map()
   },
 
@@ -508,6 +611,7 @@ export const db = {
       closed_at: null,
     }
     tickets.push(ticket)
+    audit(requester.id, 'ticket.created', id, { number: ticket.number })
 
     // TicketCreated starts AI triage: a pending suggestion that is ready a few seconds later.
     const suggestionId = nextId(suggestions)
@@ -556,6 +660,14 @@ export const db = {
     }
     Object.assign(ticket, fields)
 
+    if (ticket.status !== before.status) {
+      audit(user.id, 'ticket.status_changed', id, { from: before.status, to: ticket.status })
+    }
+    if (assignee_id !== undefined || group_id !== undefined) {
+      audit(user.id, 'ticket.assigned', id, { assignee_id: ticket.assignee_id, group_id: ticket.group_id })
+    }
+    audit(user.id, 'ticket.updated', id, { fields: Object.keys(changes) })
+
     // TicketAssigned, then TicketStatusChanged / TicketResolved / TicketClosed.
     if (ticket.assignee_id !== before.assignee_id || ticket.group_id !== before.group_id) {
       notify(ticket, user.id, [
@@ -594,6 +706,7 @@ export const db = {
       created_at: new Date().toISOString(),
     }
     comments.push(comment)
+    audit(user.id, 'ticket.comment_added', ticketId, { comment_id: comment.id })
     notify(ticket, user.id, [
       [ticket.assignee_id, `New comment on ticket #${ticketId}.`],
       // Internal notes never reach the requester.
@@ -650,7 +763,15 @@ export const db = {
   acceptSuggestion(ticketId: number, suggestionId: number, user: User): AISuggestion {
     const { ticket, suggestion } = decide(ticketId, suggestionId, user)
     const { category, priority, support_group } = suggestion.classification!
+    const previous = { category: ticket.category, priority: ticket.priority, group_id: ticket.group_id }
     Object.assign(ticket, { category, priority, group_id: support_group.id })
+    audit(user.id, 'ai_suggestion.accepted', ticketId, {
+      suggestion_id: suggestion.id,
+      ai: aiValues(suggestion),
+      applied: { category, priority, group_id: support_group.id },
+      previous,
+      note: null,
+    })
     return Object.assign(suggestion, {
       decision: 'accepted',
       decided_by: user.id,
@@ -663,15 +784,59 @@ export const db = {
     if (!MOCK_GROUPS.some((g) => g.id === request.support_group_id)) {
       throw new MockApiError(422, 'Unknown support group')
     }
-    Object.assign(ticket, {
-      category: request.category,
-      priority: request.priority,
-      group_id: request.support_group_id,
+    const previous = { category: ticket.category, priority: ticket.priority, group_id: ticket.group_id }
+    const applied = { category: request.category, priority: request.priority, group_id: request.support_group_id }
+    Object.assign(ticket, applied)
+    audit(user.id, 'ai_suggestion.overridden', ticketId, {
+      suggestion_id: suggestion.id,
+      ai: aiValues(suggestion),
+      applied,
+      previous,
+      note: request.note ?? null,
     })
     return Object.assign(suggestion, {
       decision: 'overridden',
       decided_by: user.id,
       decided_at: new Date().toISOString(),
     } satisfies Partial<AISuggestion>)
+  },
+
+  /** GET /audit: newest first, like backend/app/api/audit.py. */
+  auditLog(filters: AuditFilters, user: User): AuditPage {
+    requireAdmin(user)
+    const number = filters.ticket_number?.trim().toUpperCase()
+    const matching = auditRows
+      .filter((row) => {
+        if (number && tickets.find((t) => t.id === row.ticket_id)?.number.toUpperCase() !== number) return false
+        if (filters.actor_id !== undefined && row.actor_id !== filters.actor_id) return false
+        if (filters.actor_type === 'human' && row.actor_id === null) return false
+        if (filters.actor_type === 'system' && row.actor_id !== null) return false
+        return true
+      })
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+    const offset = filters.offset ?? 0
+    const items = matching.slice(offset, offset + (filters.limit ?? 50)).map((row): AuditEntry => {
+      const actor = MOCK_USERS.find((u) => u.id === row.actor_id)
+      return {
+        id: row.id,
+        created_at: row.created_at,
+        action: row.action,
+        actor_id: row.actor_id,
+        actor_name: actor?.name ?? null,
+        actor_role: actor?.role ?? null,
+        entity_type: 'ticket',
+        entity_id: row.ticket_id,
+        ticket_number: tickets.find((t) => t.id === row.ticket_id)?.number ?? null,
+        details: row.details,
+      }
+    })
+    return { items, total: matching.length }
+  },
+
+  /** GET /audit/actors: people who appear in the audit log, by name. */
+  auditActors(user: User): User[] {
+    requireAdmin(user)
+    const ids = new Set(auditRows.map((row) => row.actor_id))
+    return MOCK_USERS.filter((u) => ids.has(u.id)).sort((a, b) => a.name.localeCompare(b.name))
   },
 }
