@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.ai.suggestions import start_suggestion
 from app.api.schemas import (
     CommentCreate,
     CommentResponse,
@@ -62,6 +63,9 @@ def create_ticket(
     db.flush()
     ticket.number = f"{'INC' if ticket.type == 'incident' else 'REQ'}-{1000 + ticket.id}"
     audit(db, user.id, "ticket.created", ticket.id, {"number": ticket.number})
+    # Saved with the ticket, so the agent's AI panel shows "AI is analysing" at once and
+    # keeps polling until the AI worker (app.workers.ai) fills it in.
+    start_suggestion(db, ticket.id)
     db.commit()
     db.refresh(ticket)
     emit(EventType.TICKET_CREATED, ticket, user.id, {"title": ticket.title, "type": ticket.type})
