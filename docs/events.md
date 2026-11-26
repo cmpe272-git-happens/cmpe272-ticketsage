@@ -1,26 +1,14 @@
 # Ticket events
 
-Every change to a ticket publishes one event to the **`ticket-events`** SNS topic. SNS copies it to each worker's own SQS queue, so workers (notifications, AI, later analytics) consume events on their own and never take each other's messages. The API never waits for them.
-
-```
-API ──publish once──▶ SNS ticket-events ──┬──▶ SQS ticket-events (all events)          ──▶ notification worker
-                                          └──▶ SQS ai-events (TicketCreated, TicketResolved) ──▶ AI worker
-```
+Every change to a ticket publishes one event to the **`ticket-events`** SQS queue. Workers (notifications, SLA monitor, analytics) consume them on their own, so the API never waits for them.
 
 | | Local (Docker Compose) | AWS |
 |---|---|---|
-| Topic | `ticket-events` in LocalStack | `ticket-events` in real SNS (`SNS_TOPIC_ARN` = the stack's `TopicArn` output) |
-| Queues | `ticket-events`, `ai-events` in LocalStack | the same, in real SQS |
-| Dead-letter queues | `ticket-events-dlq`, `ai-events-dlq` | the same |
-| Endpoint | `SQS_ENDPOINT_URL=http://localstack:4566` for SNS and SQS (`http://localhost:4566` from your machine) | `SQS_ENDPOINT_URL` empty, credentials from the EC2 IAM role |
+| Queue | `ticket-events` in LocalStack | `ticket-events` in real SQS |
+| Dead-letter queue | `ticket-events-dlq` | `ticket-events-dlq` |
+| Endpoint | `SQS_ENDPOINT_URL=http://localstack:4566` (`http://localhost:4566` from your machine) | `SQS_ENDPOINT_URL` empty, credentials from the EC2 IAM role |
 
-The topic, queues and subscriptions are created by [`infra/localstack/init-sqs.sh`](../infra/localstack/init-sqs.sh) when LocalStack starts, and by [`infra/aws/ticketsage.yaml`](../infra/aws/ticketsage.yaml) on AWS. A message that is received **3 times** without being deleted moves to its queue's dead-letter queue, where it stays for 14 days.
-
-**Fan-out details**
-- **Raw message delivery** is on for both subscriptions: a queue receives the event JSON and its `event_type` / `schema_version` message attributes exactly as published, the same as a message sent straight to SQS. Consumers don't change.
-- The **`ai-events`** subscription has a filter policy on the `event_type` attribute, so it only receives `TicketCreated` (AI triage, #41) and `TicketResolved` (feedback loop, #73).
-- **Adding a worker** means a new queue, its DLQ and a subscription (with a filter if it needs only some events). The publisher and the other workers don't change.
-- If `SNS_TOPIC_ARN` is empty, the publisher sends straight to the `ticket-events` queue as before SNS (no fan-out). This keeps old `.env` files working until the topic exists.
+The queues are created by [`infra/localstack/init-sqs.sh`](../infra/localstack/init-sqs.sh) when LocalStack starts. A message that is received **3 times** without being deleted moves to the dead-letter queue, where it stays for 14 days.
 
 ## Publishing an event
 
@@ -38,13 +26,13 @@ publish(
 ```
 
 - Call `publish` **after** the database commit, so a consumer never sees an event for a change that was rolled back.
-- `publish` retries transient SNS/SQS errors (throttling, connection errors) up to 3 attempts with exponential backoff (0.2s, 0.4s). Permanent errors (missing topic or queue, access denied) fail at once.
+- `publish` retries transient SQS errors (throttling, connection errors) up to 3 attempts with exponential backoff (0.2s, 0.4s). Permanent errors (missing queue, access denied) fail at once.
 - If every attempt fails it raises `app.events.PublishError`. The caller decides what to do; for ticket endpoints, log it and still return success, because the ticket change is already saved.
 - Unknown event types and unknown top-level fields are rejected before anything is sent.
 
 ## The envelope (shared by every event)
 
-The message body (on the topic and in every queue) is this JSON object:
+The SQS message body is this JSON object:
 
 ```json
 {
@@ -68,7 +56,7 @@ The message body (on the topic and in every queue) is this JSON object:
 | `actor_id` | integer or `null` | caller | User who caused it; `null` for system events (SLA monitor, AI) |
 | `data` | object | caller | Event-specific fields, listed below |
 
-Each message also carries two **message attributes**, `event_type` (String) and `schema_version` (Number), so a consumer or a subscription filter can route without parsing the body.
+Each message also carries two **SQS message attributes**, `event_type` (String) and `schema_version` (Number), so a consumer can route or filter without parsing the body.
 
 The envelope is defined in code as `app.events.TicketEvent`; a consumer reads a message with `TicketEvent.from_message_body(message["Body"])`.
 
@@ -133,17 +121,13 @@ python -m app.workers.notifications --create-tables
 ```bash
 docker compose -f infra/docker-compose.yml up -d localstack
 
-# Publish from your machine (through the topic)
+# Publish from your machine
 cd backend
-SQS_ENDPOINT_URL=http://localhost:4566 \
-SNS_TOPIC_ARN=arn:aws:sns:us-west-2:000000000000:ticket-events \
-python -c "from app.events import publish; print(publish('TicketCreated', {'ticket_id': 1}))"
+SQS_ENDPOINT_URL=http://localhost:4566 python -c "from app.events import publish; print(publish('TicketCreated', {'ticket_id': 1}))"
 
-# Look at the queues: TicketCreated is in both
+# Look at the queue
 docker compose -f infra/docker-compose.yml exec localstack \
   awslocal sqs receive-message --queue-url http://localhost:4566/000000000000/ticket-events
-docker compose -f infra/docker-compose.yml exec localstack \
-  awslocal sqs receive-message --queue-url http://localhost:4566/000000000000/ai-events
 
 # Tests (the LocalStack tests are skipped when it isn't running)
 pytest tests/test_event_publisher.py tests/test_event_publisher_localstack.py
