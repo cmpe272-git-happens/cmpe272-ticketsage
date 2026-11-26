@@ -133,7 +133,7 @@ dc exec db psql -U ticketsage -d ticketsage -c "select user_id, message from not
 
 ## 3. Updating the stack (when `ticketsage.yaml` changes)
 
-Needed once for the SNS fan-out (topic, `ai-events` queues, subscriptions, IAM). It adds and updates resources in place: the instance, its disk and the Elastic IP are **not** replaced.
+Needed once for the SNS fan-out (topic, `ai-events` queues, subscriptions, IAM) and once for the GitHub Actions deploy role (section 4). It adds and updates resources in place: the instance, its disk and the Elastic IP are **not** replaced.
 
 1. Back up the database first: `infra/aws/backup-db.sh <BackupBucket>` (on the instance).
 2. In CloudShell, upload the new `ticketsage.yaml` and run the same command as step 1 above. Check the change set first if you like:
@@ -149,13 +149,48 @@ Needed once for the SNS fan-out (topic, `ai-events` queues, subscriptions, IAM).
 
 ## 4. Updating to the latest `main`
 
+### Automatically, on every merge (GitHub Actions)
+
+After CI passes on `main`, [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) signs in to AWS with GitHub's OIDC token (no stored keys) and runs [`deploy.sh`](deploy.sh) on the instance through Session Manager, then checks `<AppUrl>/api/health`. The role it uses, `GitHubDeployRole`, is trusted only for this repository's `main` branch and can only send commands to this instance. Each run's output is in the **Actions** tab (workflow "Deploy"); **Run workflow** there redeploys `main` by hand.
+
+Set it up once (someone with IAM permissions):
+
+1. Update the stack as in section 3 (the same command; it adds `GitHubDeployRole` and the GitHub OIDC provider). If the account already has a GitHub OIDC provider (`aws iam list-open-id-connect-providers` lists `token.actions.githubusercontent.com`), add `--parameter-overrides CreateGitHubOidcProvider=false`.
+2. Read the outputs:
+   ```bash
+   aws cloudformation describe-stacks --region us-west-2 --stack-name ticketsage \
+     --query "Stacks[0].Outputs[?contains('DeployRoleArn InstanceId AppUrl', OutputKey)]" --output table
+   ```
+3. On GitHub: **Settings → Secrets and variables → Actions → Variables → New repository variable**, three times:
+
+   | Variable | Value |
+   |---|---|
+   | `AWS_DEPLOY_ROLE_ARN` | the `DeployRoleArn` output |
+   | `EC2_INSTANCE_ID` | the `InstanceId` output |
+   | `APP_URL` | the `AppUrl` output, e.g. `https://54-12-34-56.sslip.io` |
+
+   These aren't secrets: without GitHub's signed token for `main`, the role ARN is useless. Until they're set, the workflow skips with a notice instead of failing.
+4. **Actions → Deploy → Run workflow** (branch `main`) to check it end to end.
+
+What `deploy.sh` does, as `ec2-user`:
+
+1. Fast-forwards `~/cmpe272-ticketsage` to the commit CI checked. It refuses a commit that isn't on `main`, never goes back to an older commit, and never discards edits made on the server (the fast-forward fails instead and nothing changes).
+2. `docker compose … up -d --build --remove-orphans` (the `dc` command). The build log goes to `~/deploy-logs/`; only its end is printed if the build fails. Services that didn't change keep running.
+3. Waits up to 5 minutes for the backend to be healthy, and prints its logs if it isn't.
+4. `python seed.py`, which creates any new tables and only adds missing base data. It doesn't run `alembic upgrade head`: the AWS database was built with `create_all` and has no `alembic_version`, so Alembic would try to create existing tables. A change that adds a **column** to an existing table needs a manual step until the database is stamped (`alembic stamp <revision>`) and moved to Alembic.
+5. Re-ingests the knowledge base if `kb/` changed.
+6. Prunes dangling Docker images so old builds don't fill the 30 GB disk.
+
+### By hand
+
+From a Session Manager shell (`sudo su - ec2-user`):
+
 ```bash
-cd ~/cmpe272-ticketsage
-git pull
-dc up -d --build
+~/cmpe272-ticketsage/infra/aws/deploy.sh          # latest main
+~/cmpe272-ticketsage/infra/aws/deploy.sh <commit> # a specific commit on main
 ```
 
-The GitHub Actions deploy on merge (#35) will run these same steps.
+Or the two plain steps: `cd ~/cmpe272-ticketsage && git pull && dc up -d --build`.
 
 ## 5. Nightly database backup
 
@@ -176,6 +211,8 @@ Run `infra/aws/backup-db.sh <BackupBucket>` once by hand to check it. Restore wi
 | Delete everything after the course | Empty the backup bucket, then `aws cloudformation delete-stack --region us-west-2 --stack-name ticketsage` |
 
 ## Troubleshooting
+
+- **The Deploy workflow fails at "Sign in to AWS" (`Not authorized to perform sts:AssumeRoleWithWebIdentity`):** the stack update (section 4, step 1) hasn't run, the variable has the wrong role ARN, or the run isn't on `main`. **At "Run deploy.sh" with `InvalidInstanceId`:** the instance is stopped or its SSM agent is offline; start it and wait a minute.
 
 - **The site has no HTTPS certificate:** Caddy needs ports 80 and 443 open and the hostname to resolve to the instance. Check `dc logs frontend`. If sslip.io hits a Let's Encrypt limit, use `<ip-with-dashes>.nip.io` as `SITE_ADDRESS` (and in `CORS_ORIGINS`), then `dc up -d frontend`. `SITE_ADDRESS=:80` serves plain HTTP (then use `http://` in `CORS_ORIGINS`). The mock API needs HTTPS, so leave `VITE_USE_MOCK_API=false` on plain HTTP.
 - **Workers can't reach SQS (`NoCredentialsError`):** the containers read the role's credentials through the instance metadata service. The stack sets the hop limit to 2 for that; check with `aws ec2 describe-instances --instance-ids <InstanceId> --query "Reservations[0].Instances[0].MetadataOptions"`.
