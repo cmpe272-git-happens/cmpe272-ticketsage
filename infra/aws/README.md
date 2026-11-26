@@ -86,8 +86,8 @@ Who: someone with IAM permissions (the account admin), because the stack creates
    | `JWT_SECRET` | a long random string: `openssl rand -hex 32` |
    | `POSTGRES_PASSWORD` | a random password, and the same one inside `DATABASE_URL` |
    | `SNS_TOPIC_ARN` | the stack's `TopicArn` output (add this line). Without it, events go straight to the `ticket-events` queue and the AI worker gets nothing |
-| `ANTHROPIC_API_KEY` | the demo key (#3), when the AI features land |
-   | `VITE_USE_MOCK_API` | keep `true` until the backend's login and ticket endpoints exist (#13) |
+   | `ANTHROPIC_API_KEY` | the demo key (#3), when the AI features land |
+   | `VITE_USE_MOCK_API` | `false`, so the site uses the real backend (the default since the API landed in #129 to #134) |
 
    Leave `SQS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` as they are: the AWS override blanks them, so the app uses real SQS through the instance role.
 
