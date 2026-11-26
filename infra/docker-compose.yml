@@ -2,8 +2,8 @@
 #   cp .env.example .env
 #   docker compose -f infra/docker-compose.yml up --build
 # API: http://localhost:8000   Swagger UI: http://localhost:8000/docs
-# Web app: http://localhost:5173 (mock API by default; set VITE_USE_MOCK_API=false
-# in .env to call the real backend)
+# Web app: http://localhost:5173 (calls the real backend; set VITE_USE_MOCK_API=true
+# in .env to use the in-browser mock API instead)
 #
 # Settings come from .env.example (defaults) and then .env (your overrides),
 # so the stack also starts on a fresh clone before .env exists.
