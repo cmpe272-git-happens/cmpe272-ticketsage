@@ -5,5 +5,5 @@ export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localh
   '',
 )
 
-/** Mock API is on unless explicitly turned off, so the UI works before the backend is ready. */
-export const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== 'false'
+/** The real backend by default; set VITE_USE_MOCK_API=true to work on the UI without one. */
+export const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API === 'true'

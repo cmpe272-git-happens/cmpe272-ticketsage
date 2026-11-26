@@ -12,7 +12,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The app starts against the **mock API**, so no backend is needed. Sign in with one of the demo accounts shown on the login page. They are the same as the backend's `seed.py`: `employee1@ticketsage.local`, `agent1@ticketsage.local` and `admin1@ticketsage.local`, with password `ticketsage`.
+Open http://localhost:5173. The app calls the real backend at `VITE_API_BASE_URL` (default `http://localhost:8000`), so start the backend first (Docker Compose, see the root README). Sign in with an account from the backend's `seed.py`: `employee1@ticketsage.local`, `agent1@ticketsage.local` or `admin1@ticketsage.local`, password `ticketsage`.
+
+No backend running? Use the mock API instead (next section).
 
 ## Pages
 
@@ -40,17 +42,16 @@ It also runs in Docker Compose with the rest of the stack (`docker compose -f in
 | `npm run typecheck` | Type-check without building |
 | `npm run build` | Type-check and build to `dist/` |
 
-## Mock API vs. real backend
+## Mock API (no backend needed)
 
-All API calls go through `src/api/` to `VITE_API_BASE_URL` (default `http://localhost:8000`). In mock mode, MSW intercepts those same requests in the browser and answers from `src/mocks/`. The app code doesn't know the difference, so switching to the real backend is a config change:
+All API calls go through `src/api/` to `VITE_API_BASE_URL`. To work on the UI without a backend, turn on the mock API. MSW then answers those same requests in the browser from `src/mocks/`, with the same accounts and rules as the backend, and the login page shows one-click demo accounts.
 
 ```bash
 # frontend/.env.local
-VITE_USE_MOCK_API=false
-VITE_API_BASE_URL=http://localhost:8000
+VITE_USE_MOCK_API=true
 ```
 
-See `.env.example`. Mock data lives in memory and resets when the page reloads. The tests use the same handlers through `msw/node`.
+See `.env.example`. Mock data lives in memory and resets when the page reloads. Mock mode needs `localhost` or HTTPS (it uses a service worker). The tests always use the same handlers through `msw/node`, whatever this setting is.
 
 ## Structure
 

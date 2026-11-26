@@ -9,9 +9,9 @@ RUN npm ci
 COPY . .
 # Same-origin API: Caddy forwards /api/* to the backend, so no CORS and no IP baked in.
 ARG VITE_API_BASE_URL=/api
-# The mock API stays on until the backend's auth and ticket endpoints land (#13).
-# It needs HTTPS (service workers), which Caddy provides.
-ARG VITE_USE_MOCK_API=true
+# Real backend by default. true switches to the in-browser mock API, which needs HTTPS
+# (service workers), which Caddy provides.
+ARG VITE_USE_MOCK_API=false
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL VITE_USE_MOCK_API=$VITE_USE_MOCK_API
 RUN npm run build
 
