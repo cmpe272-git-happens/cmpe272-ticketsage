@@ -41,6 +41,7 @@ It also runs in Docker Compose with the rest of the stack (`docker compose -f in
 | `npm run lint` | Lint with [Oxlint](https://oxc.rs), including React hooks and accessibility (jsx-a11y) rules |
 | `npm run typecheck` | Type-check without building |
 | `npm run build` | Type-check and build to `dist/` |
+| `npm run e2e` | Playwright end-to-end tests in `e2e/`, in a real browser. Starts the app with the mock API on port 5174; set `E2E_BASE_URL=http://localhost:5173` to run them against a running stack. Needs `npx playwright install chromium` once, or an installed browser with `E2E_CHANNEL=msedge` |
 
 ## Mock API (no backend needed)
 
