@@ -109,24 +109,24 @@ ticketsage/
 
 ## Getting started
 
-> Setup instructions will be filled in as the code lands.
-
 ### Prerequisites
 
 - Docker and Docker Compose
-- Python 3.12+ and Node.js 22.22+ (for running services outside Docker)
-- An LLM API key
+- Python 3.12+ and Node.js 22.22+ (only for running services outside Docker)
+- Optional: an OpenAI or Anthropic API key. Without one, `LLM_PROVIDER=fake` (the default in `.env.example`) gives canned AI answers, so everything runs offline and free.
 
 ### Run locally
 
 ```bash
-git clone https://github.com/cmpe272-git-happens/ticketsage.git
-cd ticketsage
-cp .env.example .env        # add your API keys
+git clone https://github.com/cmpe272-git-happens/cmpe272-ticketsage.git
+cd cmpe272-ticketsage
+cp .env.example .env        # optional: set LLM_PROVIDER and an API key
 docker compose -f infra/docker-compose.yml up --build
 ```
 
-This starts Postgres, LocalStack (SQS), the backend (http://localhost:8000, Swagger UI at `/docs`), the notification worker and the web app (http://localhost:5173). The web app calls the real backend. Sign in with a seeded account: `employee1@ticketsage.local`, `agent1@ticketsage.local` or `admin1@ticketsage.local`, password `ticketsage`.
+This starts Postgres, LocalStack (SNS and SQS), the backend (http://localhost:8000, Swagger UI at `/docs`), the notification worker, the AI worker and the web app (http://localhost:5173). The web app calls the real backend. The first build takes a while because the backend image installs PyTorch for the embedding model.
+
+Then load the accounts, demo tickets and knowledge base (next section; `seed.py` also creates any missing tables, so Compose needs no separate migration step) and sign in, for example as `priya.patel@ticketsage.local` (employee), `sam.rivera@ticketsage.local` (agent) or `morgan.blake@ticketsage.local` (admin), password `ticketsage`.
 
 To run the frontend outside Docker instead:
 
@@ -138,13 +138,16 @@ npm run dev        # http://localhost:5173
 
 See [frontend/README.md](frontend/README.md) for scripts, and for the in-browser mock API that lets you work on the UI without a backend.
 
-### Load demo data
+### Load demo data and the knowledge base
 
-Seed the support groups, SLA policies, test accounts and the demo data:
+With the stack running, seed the support groups, SLA policies, test accounts and the demo data, then load the knowledge base the AI searches:
 
 ```bash
 docker compose -f infra/docker-compose.yml exec backend python seed.py --demo
+docker compose -f infra/docker-compose.yml exec backend python -m app.kb.ingest --prune
 ```
+
+The ingest embeds the 100 articles and 100 resolved tickets in [`kb/`](kb/) (about half a minute; the first run also downloads the embedding model). Without it, AI suggestions and self-service answers have no sources to cite. Re-running it only re-embeds files that changed, and `--prune` removes documents whose files were deleted.
 
 `--demo` adds named personas and 24 realistic tickets across every status, support group and priority, with status history, comments, audit log entries and notifications. Times are relative to when the seed runs: four open tickets are past 80% of their SLA (the SLA monitor warns on its next run), one crosses 80% about six minutes later, and two have already breached. Re-running it does nothing if the demo tickets exist; `python seed.py --demo --reset` deletes and rebuilds only the demo tickets (numbers 5001 to 5024, such as `INC-5001` and `REQ-5003`) so the SLA timers start fresh, which is what to run right before a demo.
 
@@ -164,17 +167,19 @@ The step-by-step demo (presenters, timing, exact clicks and inputs) is in [docs/
 
 One CloudFormation stack creates the EC2 instance, the SQS queues and an IAM role, and the same Compose stack runs on it behind Caddy with HTTPS. See [infra/aws/README.md](infra/aws/README.md).
 
+To run the backend outside Docker against an empty database, run the migrations first, from `backend/`: `alembic upgrade head`, then `python seed.py --demo` and the ingest above.
+
 ### Run tests
 
 ```bash
-# Backend
+# Backend (the database tests need Postgres, e.g. the Compose db service; they skip without it)
 cd backend && pytest
 
 # Frontend
 cd frontend && npm test
 ```
 
-Screenshots of passing test runs will be kept in [`docs/test-results/`](docs/test-results/).
+Screenshots of passing test runs are in [`docs/test-results/`](docs/test-results/).
 
 ## Team
 
