@@ -62,7 +62,18 @@ function TicketTable({ tickets }: { tickets: Ticket[] }) {
 export function MyTicketsPage() {
   const location = useLocation()
   const navigate = useNavigate()
-  const created = (location.state as { created?: string } | null)?.created
+  const state = location.state as { created?: string; selfServed?: boolean } | null
+  const created = state?.created
+  const selfServed = state?.selfServed === true
+  const dismiss = (
+    <button
+      type="button"
+      onClick={() => navigate('.', { replace: true, state: null })}
+      className="text-xs font-medium underline"
+    >
+      Dismiss
+    </button>
+  )
   const { data: tickets, isPending, isError, error, refetch } = useQuery({
     queryKey: ticketKeys.mine,
     queryFn: listMyTickets,
@@ -81,19 +92,14 @@ export function MyTicketsPage() {
       </div>
 
       {created && (
-        <Alert
-          tone="success"
-          action={
-            <button
-              type="button"
-              onClick={() => navigate('.', { replace: true, state: null })}
-              className="text-xs font-medium underline"
-            >
-              Dismiss
-            </button>
-          }
-        >
+        <Alert tone="success" action={dismiss}>
           Ticket <strong>{created}</strong> was submitted. We will notify you as it moves along.
+        </Alert>
+      )}
+
+      {selfServed && (
+        <Alert tone="success" action={dismiss}>
+          Glad that fixed it. No ticket was needed.
         </Alert>
       )}
 

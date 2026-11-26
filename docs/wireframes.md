@@ -90,7 +90,8 @@ The agent queue, ticket detail and admin dashboard come in Weeks 2 and 3.
 ```
 
 - Incident vs. service request is the first choice, worded the way an employee thinks ("something is broken" / "I need something").
-- Only title and description are required. Category and priority default to **Let TicketSage decide**, which is the point of AI triage: employees shouldn't have to know the support taxonomy. Self-service KB suggestions will appear under the description in Week 3.
+- Only title and description are required. Category and priority default to **Let TicketSage decide**, which is the point of AI triage: employees shouldn't have to know the support taxonomy.
+- **Self-service answers (#56):** once the description has at least 10 characters and the employee stops typing for 800 ms, the form asks `POST /kb/suggest` (public KB documents only). An answer appears under the description as **Try this first**, with the cited articles and a **That fixed it** button that goes back to My tickets without creating a ticket. With no answer, or if the request fails or is rate limited, nothing is shown and the employee just submits.
 - Validation runs on submit, the error text is linked to the field for screen readers, and each error clears as soon as the field is edited.
 
 ![Submit ticket](screenshots/frontend-new-ticket.png)
