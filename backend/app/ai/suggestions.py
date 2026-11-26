@@ -1,9 +1,7 @@
 """Store AI results in ai_suggestions and read them back in the API contract's shape.
 
-pending = start_suggestion(session, ticket_id)   # the AI panel shows "AI is analysing"
-session.commit()
-save_suggestion(session, ticket_id, classify_result, rag_result, record=pending)
-session.commit()  # the caller (the AI worker, app.workers.ai) owns the transaction
+record = save_suggestion(session, ticket_id, classify_result, rag_result)
+session.commit()  # the caller (the AI worker, #41) owns the transaction
 
 latest_suggestion(session, ticket_id)  # -> app.ai.schemas.AISuggestion or None
 """
@@ -32,25 +30,13 @@ from app.taxonomy import AISuggestionStatus
 logger = logging.getLogger("app.ai.suggestions")
 
 
-def start_suggestion(session: Session, ticket_id: int) -> AISuggestionRecord:
-    """Add a ``pending`` row (flushed, not committed), filled in later by save_suggestion()."""
-    record = AISuggestionRecord(ticket_id=ticket_id, status=AISuggestionStatus.PENDING.value)
-    session.add(record)
-    session.flush()
-    return record
-
-
 def save_suggestion(
     session: Session,
     ticket_id: int,
     classification: ClassifyResult,
     resolution: RagResult | None = None,
-    *,
-    record: AISuggestionRecord | None = None,
 ) -> AISuggestionRecord:
-    """Store the AI results for a ticket (flushed, not committed).
-
-    Fills ``record`` (a pending row from start_suggestion()) if given, else adds a new row.
+    """Add one ai_suggestions row for a ticket (flushed, not committed).
 
     The status comes from the classification, then:
     - no KB answer (RAG ``needs_review``) turns ``ready`` into ``needs_review``
@@ -85,7 +71,8 @@ def save_suggestion(
         )
 
     answer = resolution.resolution if has_result and resolution is not None else None
-    values = dict(
+    record = AISuggestionRecord(
+        ticket_id=ticket_id,
         status=status.value,
         status_reason=reason.value if reason else None,
         category=classification.category.value if has_result else None,
@@ -103,12 +90,7 @@ def save_suggestion(
         + (resolution.output_tokens if resolution else 0),
         latency_ms=classification.latency_ms + (resolution.latency_ms if resolution else 0.0),
     )
-    if record is None:
-        record = AISuggestionRecord(ticket_id=ticket_id, **values)
-        session.add(record)
-    else:
-        for name, value in values.items():
-            setattr(record, name, value)
+    session.add(record)
     session.flush()
     return record
 
