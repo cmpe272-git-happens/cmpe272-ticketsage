@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "description": "10 hold-out tickets, written after classify_v2 to check that its gains carry over to tickets the prompt was not tuned on. Same fields and rules as labeled_tickets.json.",
+  "tickets": [
+    {
+      "id": "HO-01",
+      "type": "incident",
+      "title": "Badge stopped opening the office door",
+      "description": "My building badge stopped working this morning. The reader beeps red at the main entrance; reception had to let me in.",
+      "category": "access",
+      "priority": "medium",
+      "support_group": "Identity & Access",
+      "expected_sources": [
+        "KB-0069"
+      ],
+      "tags": [],
+      "note": ""
+    },
+    {
+      "id": "HO-02",
+      "type": "incident",
+      "title": "Docker Desktop stuck on starting",
+      "description": "Since last night's update Docker Desktop just says 'starting' forever. I can't run any of my local services and I have to show them in today's sprint demo.",
+      "category": "software",
+      "priority": "high",
+      "support_group": "Service Desk",
+      "expected_sources": [
+        "KB-0055"
+      ],
+      "tags": [],
+      "note": ""
+    },
+    {
+      "id": "HO-03",
+      "type": "incident",
+      "title": "Mapped S: drive gone after restart",
+      "description": "After restarting my laptop the S: drive is gone from File Explorer. I can still open the files through the browser, but my scripts point to S:.",
+      "category": "network",
+      "priority": "medium",
+      "support_group": "Network Ops",
+      "expected_sources": [
+        "KB-0086"
+      ],
+      "tags": [],
+      "note": ""
+    },
+    {
+      "id": "HO-04",
+      "type": "incident",
+      "title": "Approved an MFA prompt I didn't request",
+      "description": "At 2 am my phone showed a sign-in request I didn't make and I tapped approve while half asleep. I haven't changed anything since.",
+      "category": "security",
+      "priority": "critical",
+      "support_group": "Identity & Access",
+      "expected_sources": [
+        "KB-0026"
+      ],
+      "tags": [],
+      "note": ""
+    },
+    {
+      "id": "HO-05",
+      "type": "request",
+      "title": "Let my assistant manage my calendar",
+      "description": "Please set it up so my assistant can accept and move meetings in my calendar for me.",
+      "category": "email",
+      "priority": "low",
+      "support_group": "Service Desk",
+      "expected_sources": [
+        "KB-0093"
+      ],
+      "tags": [],
+      "note": ""
+    },
+    {
+      "id": "HO-06",
+      "type": "incident",
+      "title": "Sales dashboards not refreshing",
+      "description": "The Tableau sales dashboards haven't refreshed since yesterday morning, for the whole sales team. We present the quarterly numbers tomorrow.",
+      "category": "software",
+      "priority": "high",
+      "support_group": "Service Desk",
+      "expected_sources": [
+        "KB-0056"
+      ],
+      "tags": [
+        "ambiguous"
+      ],
+      "note": "",
+      "also_acceptable": {
+        "priority": [
+          "critical"
+        ]
+      }
+    },
+    {
+      "id": "HO-07",
+      "type": "incident",
+      "title": "Cracked laptop screen",
+      "description": "I dropped my laptop and the screen is cracked across the corner. It still works with my external monitor at my desk.",
+      "category": "hardware",
+      "priority": "medium",
+      "support_group": "Service Desk",
+      "expected_sources": [
+        "KB-0076"
+      ],
+      "tags": [],
+      "note": ""
+    },
+    {
+      "id": "HO-08",
+      "type": "request",
+      "title": "Firewall rule for a partner API",
+      "description": "Our test server needs to reach the payment partner's API on port 443, but the connection times out. Can you add a firewall rule?",
+      "category": "network",
+      "priority": "low",
+      "support_group": "Network Ops",
+      "expected_sources": [
+        "KB-0089"
+      ],
+      "tags": [
+        "ambiguous"
+      ],
+      "note": "",
+      "also_acceptable": {
+        "priority": [
+          "medium"
+        ]
+      }
+    },
+    {
+      "id": "HO-09",
+      "type": "incident",
+      "title": "Certificate warnings on every website",
+      "description": "Since this morning every website I open in Chrome shows 'Your connection is not private'. Some internal pages don't load at all.",
+      "category": "software",
+      "priority": "medium",
+      "support_group": "Service Desk",
+      "expected_sources": [
+        "KB-0051"
+      ],
+      "tags": [
+        "ambiguous"
+      ],
+      "note": "",
+      "also_acceptable": {
+        "priority": [
+          "high"
+        ]
+      }
+    },
+    {
+      "id": "HO-10",
+      "type": "request",
+      "title": "Air conditioning too cold",
+      "description": "The air conditioning on floor 3 is far too cold, everyone near the windows is wearing jackets.",
+      "category": "other",
+      "priority": "low",
+      "support_group": "Service Desk",
+      "expected_sources": [],
+      "tags": [
+        "no_kb_answer"
+      ],
+      "note": ""
+    }
+  ]
+}

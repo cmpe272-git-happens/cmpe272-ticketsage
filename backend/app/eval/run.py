@@ -6,6 +6,7 @@ Usage (from backend/, with the KB ingested):
     python -m app.eval.run                           # LLM_PROVIDER=fake: checks the pipeline
     python -m app.eval.run --limit 3 --confirm       # real LLM, first 3 tickets
     python -m app.eval.run --confirm --price-in 0.75 --price-out 4.5   # all 30, with cost
+    python -m app.eval.run --confirm --tickets ../docs/eval/holdout_tickets.json  # 10 unseen
 
 A real LLM (LLM_PROVIDER=openai or anthropic) is only called with --confirm, so a run never
 costs money by accident. Each ticket makes 2 calls (classify + RAG), up to 4 with retries.
@@ -41,8 +42,11 @@ EVAL_DIR = REPO_ROOT / "docs" / "eval"
 EVAL_ROLE = Role.AGENT
 
 
-def load_tickets(limit: int | None, ids: Sequence[str] | None) -> list[dict[str, Any]]:
-    tickets = json.loads((EVAL_DIR / "labeled_tickets.json").read_text())["tickets"]
+def load_tickets(
+    limit: int | None, ids: Sequence[str] | None, path: Path | None = None
+) -> list[dict[str, Any]]:
+    path = path or EVAL_DIR / "labeled_tickets.json"
+    tickets = json.loads(path.read_text())["tickets"]
     if ids:
         tickets = [t for t in tickets if t["id"] in set(ids)]
     return tickets[:limit] if limit else tickets
@@ -283,6 +287,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--confirm", action="store_true", help="Allow calls to a real LLM")
     parser.add_argument("--limit", type=int, help="Only the first N tickets")
     parser.add_argument("--ids", nargs="+", help="Only these ticket ids, e.g. EV-0001 EV-0029")
+    parser.add_argument(
+        "--tickets",
+        type=Path,
+        help="Labeled tickets file (default docs/eval/labeled_tickets.json), "
+        "e.g. docs/eval/holdout_tickets.json",
+    )
     parser.add_argument("--price-in", type=float, help="USD per 1M input tokens, for the cost")
     parser.add_argument("--price-out", type=float, help="USD per 1M output tokens, for the cost")
     parser.add_argument("--out-dir", type=Path, default=EVAL_DIR / "results")
@@ -291,7 +301,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     settings = get_settings()
     provider = settings.llm_provider.strip().lower()
-    tickets = load_tickets(args.limit, args.ids)
+    tickets = load_tickets(args.limit, args.ids, args.tickets)
     if not args.retrieval_only and provider != "fake" and not args.confirm:
         print(
             f"This would call {provider} about {2 * len(tickets)} times "
@@ -308,6 +318,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "commit": _git_commit(),
         "embedding_model": embedder.model_id,
         "role": str(EVAL_ROLE),
+        "tickets_file": (args.tickets or EVAL_DIR / "labeled_tickets.json").name,
     }
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -334,7 +345,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                     + summary["output_tokens"] * args.price_out
                 ) / 1_000_000
             model_part = "" if provider == "fake" else f"-{classify_llm.model}"
-            name = f"{date}-{provider}{model_part}".replace("/", "_")
+            # Another tickets file gets its own name, e.g. ...-holdout for holdout_tickets.json.
+            set_part = (
+                f"-{args.tickets.stem.removesuffix('_tickets')}"
+                if args.tickets and args.tickets.name != "labeled_tickets.json"
+                else ""
+            )
+            name = f"{date}-{provider}{model_part}{set_part}".replace("/", "_")
             payload = {
                 "meta": meta,
                 "summary": summary,
