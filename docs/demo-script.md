@@ -124,9 +124,9 @@ Session Manager tab.
    ```
    Within a few seconds it logs the waiting event, and Priya's bell shows "We received your ticket … Monitor flickers". Press Ctrl+C to stop following the log.
    > Say: "This is the **resilience** demo: workers are decoupled by the queue, so one can be down without losing events. A message that fails three times goes to a **dead-letter queue** instead of blocking the others."
-4. GitHub tab: the latest green **CI** run (backend ruff + pytest against Postgres with pgvector; frontend lint, type check, Vitest and build). Say: "Every pull request runs this; nothing merges red."
+4. GitHub tab: the latest green **CI** run (backend ruff + pytest against Postgres with pgvector; frontend lint, type check, Vitest and build), then the **Deploy** run after it. Say: "Every pull request runs this; nothing merges red. When CI passes on main, GitHub Actions deploys that commit to AWS on its own: no SSH keys, no stored AWS keys, just a role that trusts our main branch." (Only once the deploy is set up, infra/aws/README.md section 4; until then show CI only.)
 
-**Not built, so don't show:** Grafana and `/metrics` (#43, #47, #76) and the automatic deploy on merge (#35). If they merge before Dec 1, add 30 seconds here for the Grafana dashboard. For observability today, mention `/api/health`, the logs (each AI call logs model, tokens and latency) and the audit log.
+**Not built, so don't show:** Grafana and `/metrics` (#43, #47, #76). If they merge before Dec 1, add 30 seconds here for the Grafana dashboard. For observability today, mention `/api/health`, the logs (each AI call logs model, tokens and latency) and the audit log.
 
 ## 7. Wrap-up (Thanzeel, 0:30)
 
