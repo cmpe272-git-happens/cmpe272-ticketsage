@@ -2,9 +2,8 @@
 #   docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.aws.yml up -d --build
 #
 # Differences from local development:
-# - Real SNS and SQS: SQS_ENDPOINT_URL is empty and boto3 uses the EC2 instance role, so
-#   LocalStack is not started and no AWS keys are set. SNS_TOPIC_ARN comes from .env (the
-#   stack's TopicArn output); if it isn't set, events go straight to the SQS queue.
+# - Real SQS: SQS_ENDPOINT_URL is empty and boto3 uses the EC2 instance role, so
+#   LocalStack is not started and no AWS keys are set.
 # - Code is baked into the images (no bind mounts, no --reload) and services restart.
 # - Postgres is not published on the host.
 # - The frontend is a static build served by Caddy on 80/443, with HTTPS for SITE_ADDRESS,
@@ -14,8 +13,6 @@
 x-aws-env: &aws-env
   APP_ENV: production
   SQS_ENDPOINT_URL: ""
-  # The stack's TopicArn from .env; never LocalStack's. Empty: straight to SQS, no fan-out.
-  SNS_TOPIC_ARN: ${SNS_TOPIC_ARN:-}
   AWS_ACCESS_KEY_ID: ""
   AWS_SECRET_ACCESS_KEY: ""
 
@@ -45,14 +42,6 @@ services:
     restart: unless-stopped
 
   notification-worker:
-    environment: *aws-env
-    volumes: !reset []
-    depends_on: !override
-      db:
-        condition: service_healthy
-    restart: unless-stopped
-
-  ai-worker:
     environment: *aws-env
     volumes: !reset []
     depends_on: !override
