@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     aws_region: str = "us-west-2"
     sqs_queue_name: str = "ticket-events"
     sqs_endpoint_url: str = ""
+    # SNS topic that fans events out to every worker's queue (docs/events.md). Empty: send
+    # straight to the sqs_queue_name queue (no fan-out).
+    sns_topic_arn: str = ""
     # Only needed for LocalStack ("test"/"test"). Leave empty on AWS to use the IAM role.
     aws_access_key_id: str = ""
     aws_secret_access_key: str = ""

@@ -7,8 +7,9 @@
 #
 # Settings come from .env.example (defaults) and then .env (your overrides),
 # so the stack also starts on a fresh clone before .env exists.
-# SQS runs in LocalStack (http://localhost:4566); infra/localstack/init-sqs.sh
-# creates the ticket-events queue and its dead-letter queue on startup.
+# SNS and SQS run in LocalStack (http://localhost:4566); infra/localstack/init-sqs.sh
+# creates the ticket-events topic, the ticket-events and ai-events queues (each with a
+# dead-letter queue) and the subscriptions on startup (docs/events.md).
 # notification-worker consumes ticket-events and writes the notifications table;
 # follow it with: docker compose -f infra/docker-compose.yml logs -f notification-worker
 # If 5432 or 8000 is taken on your machine, set DB_HOST_PORT / BACKEND_HOST_PORT
@@ -45,15 +46,16 @@ services:
   localstack:
     image: localstack/localstack:3.8
     environment:
-      SERVICES: sqs
+      SERVICES: sqs,sns
       AWS_DEFAULT_REGION: us-west-2
     ports:
       - "${LOCALSTACK_HOST_PORT:-4566}:4566"
     volumes:
       - ./localstack/init-sqs.sh:/etc/localstack/init/ready.d/init-sqs.sh:ro
     healthcheck:
-      # Healthy once the init script has run, so the queues exist.
-      test: ["CMD-SHELL", "awslocal sqs get-queue-url --queue-name ticket-events"]
+      # Healthy once the init script has run, so the topic, queues and subscriptions exist
+      # (the ai-events subscription is created last).
+      test: ["CMD-SHELL", "awslocal sns list-subscriptions --query 'Subscriptions[].Endpoint' --output text | grep -q ai-events"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -61,6 +63,9 @@ services:
   backend:
     build: ../backend
     <<: *env-files
+    environment:
+      # LocalStack's topic (made by init-sqs.sh); on AWS the real one comes from .env.
+      SNS_TOPIC_ARN: ${SNS_TOPIC_ARN:-arn:aws:sns:us-west-2:000000000000:ticket-events}
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     ports:
       - "${BACKEND_HOST_PORT:-8000}:8000"
