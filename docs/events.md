@@ -128,6 +128,25 @@ DATABASE_URL=postgresql+psycopg://ticketsage:ticketsage@localhost:5432/ticketsag
 python -m app.workers.notifications --create-tables
 ```
 
+## AI worker
+
+`app.workers.ai` runs AI triage (#41). It long-polls the **`ai-events`** queue, which the `ticket-events` SNS topic fills with `TicketCreated` and `TicketResolved` only (the SNS fan-out). Docker Compose runs it as the `ai-worker` service.
+
+| Event | What the worker does |
+|---|---|
+| `TicketCreated` | Saves a `pending` suggestion (the AI panel shows "AI is analysing"), masks the ticket (including the requester's name and username), classifies it, suggests a fix from the KB with cited sources, fills in the suggestion and writes an `ai_suggestion.created` audit entry (labels and ids only, no ticket text) |
+| `TicketResolved` | Acknowledged; the feedback loop (#73) will add the fix to the KB |
+
+- **At least once:** a ticket that already has a finished suggestion is skipped, and a `pending` row left by a crash is reused, so a redelivered event never creates a second suggestion or extra LLM calls.
+- **LLM errors are not retried here:** they are saved as a `failed` suggestion (the agent handles the ticket manually) and the message is deleted. Unreadable messages, unknown schema versions and database errors are left on the queue for a retry and then `ai-events-dlq`.
+- **Safety net:** every `AI_WORKER_SWEEP_SECONDS` (60) the worker triages open tickets from the last hour that have no suggestion at all, for example when publishing the event failed. It waits 30 s first, so the event normally wins.
+- **Existing tickets** (e.g. demo seed data) are never triaged by surprise. To do it on purpose: `python -m app.workers.ai --backfill` (with a real LLM add `--confirm`; about 2 calls per open ticket).
+- Messages are received one at a time: a triage takes a few seconds and a batch could outlast the 30 s visibility timeout.
+
+```bash
+docker compose -f infra/docker-compose.yml logs -f ai-worker   # "Handled TicketCreated ... for ticket 5: ready"
+```
+
 ## Trying it locally
 
 ```bash
