@@ -71,6 +71,8 @@ services:
       - "${BACKEND_HOST_PORT:-8000}:8000"
     volumes:
       - ../backend:/app
+      # Read-only KB for `python -m app.kb.ingest` (its default folder is /kb).
+      - ../kb:/kb:ro
     depends_on:
       db:
         condition: service_healthy
