@@ -1,0 +1,1888 @@
+{
+  "meta": {
+    "date": "2026-11-26",
+    "commit": "8ca3ab5",
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "role": "agent",
+    "provider": "openai",
+    "classify_model": "gpt-5.4-mini",
+    "rag_model": "gpt-5.4-mini",
+    "prompts": "classify_v2+rag_v1",
+    "tickets_file": "labeled_tickets.json"
+  },
+  "summary": {
+    "tickets": 30,
+    "category": {
+      "correct": 27,
+      "total": 29,
+      "rate": 0.931
+    },
+    "priority_exact": {
+      "correct": 26,
+      "total": 29,
+      "rate": 0.897
+    },
+    "priority_within_one": {
+      "correct": 29,
+      "total": 29,
+      "rate": 1.0
+    },
+    "support_group": {
+      "correct": 28,
+      "total": 29,
+      "rate": 0.966
+    },
+    "all_three": {
+      "correct": 24,
+      "total": 29,
+      "rate": 0.828
+    },
+    "urgent_too_low": [],
+    "review_when_expected": {
+      "correct": 2,
+      "total": 2,
+      "rate": 1.0
+    },
+    "flagged_for_review": [
+      "EV-0017",
+      "EV-0029"
+    ],
+    "classify_failed": [],
+    "retrieval_hit": {
+      "correct": 27,
+      "total": 28,
+      "rate": 0.964
+    },
+    "retrieval_top1": {
+      "correct": 18,
+      "total": 28,
+      "rate": 0.643
+    },
+    "citation_hit": {
+      "correct": 27,
+      "total": 28,
+      "rate": 0.964
+    },
+    "answered_without_sources": [],
+    "rag_failed": [],
+    "llm_calls": 59,
+    "input_tokens": 56539,
+    "output_tokens": 4178,
+    "avg_latency_ms": 2344
+  },
+  "tickets": [
+    {
+      "id": "EV-0001",
+      "tags": [
+        "demo"
+      ],
+      "expected": {
+        "category": "network",
+        "priority": "high",
+        "support_group": "Network Ops"
+      },
+      "predicted": {
+        "category": "network",
+        "priority": "high",
+        "support_group": "Network Ops"
+      },
+      "confidence": 0.95,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0001",
+        "KB-0035"
+      ],
+      "retrieved": [
+        "RT-0001",
+        "KB-0001",
+        "RT-0002",
+        "RT-0003",
+        "RT-0004"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": false,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0001",
+        "RT-0001",
+        "RT-0002"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Most likely the VPN app is still using the old saved password. In the VPN app, click Disconnect, then go to Settings \u2192 Account \u2192 Sign out. Sign in again with your new password and approve the MFA prompt, then click Connect. If the laptop itself still rejects the new password, sign in with the old password, connect to the VPN, then lock and unlock the laptop with the new password.",
+      "llm_calls": 2,
+      "input_tokens": 1794,
+      "output_tokens": 146,
+      "latency_ms": 3653.3288760110736
+    },
+    {
+      "id": "EV-0002",
+      "tags": [],
+      "expected": {
+        "category": "network",
+        "priority": "critical",
+        "support_group": "Network Ops"
+      },
+      "predicted": {
+        "category": "network",
+        "priority": "high",
+        "support_group": "Network Ops"
+      },
+      "confidence": 0.99,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0090",
+        "KB-0002"
+      ],
+      "retrieved": [
+        "RT-0005",
+        "KB-0002",
+        "KB-0090",
+        "KB-0083",
+        "RT-0008"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": false,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0090",
+        "RT-0005",
+        "KB-0002"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "This looks like a floor-wide Wi\u2011Fi access point problem, not an issue with individual laptops, since about 40 people on the third floor are affected while wired desks still work. Check the wireless dashboard for the floor 3 access points, confirm whether any are offline or misbehaving, and look for channel interference or high error rates. If an access point is offline, check its switch port and power and replace it if faulty; if it is online but misbehaving, restart it during a quiet time. Ask an affected user to confirm the fix.",
+      "llm_calls": 2,
+      "input_tokens": 2076,
+      "output_tokens": 178,
+      "latency_ms": 2955.5531251244247
+    },
+    {
+      "id": "EV-0003",
+      "tags": [],
+      "expected": {
+        "category": "network",
+        "priority": "medium",
+        "support_group": "Network Ops"
+      },
+      "predicted": {
+        "category": "network",
+        "priority": "medium",
+        "support_group": "Network Ops"
+      },
+      "confidence": 0.86,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0044"
+      ],
+      "retrieved": [
+        "KB-0044",
+        "RT-0007",
+        "RT-0021",
+        "KB-0051",
+        "KB-0084"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0044"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Most likely the HR portal is an internal site and the browser is not reaching it correctly. Since you\u2019re in the office and other websites work, first check the exact portal address and try opening it again from the intranet home page or your bookmarks. Close and reopen the browser, then try another internal site to see whether the problem affects all internal sites or only the HR portal. If only this one site fails for everyone, the site itself may be down and should be sent to Network Ops with the site address and error.",
+      "llm_calls": 2,
+      "input_tokens": 2073,
+      "output_tokens": 160,
+      "latency_ms": 2989.54825126566
+    },
+    {
+      "id": "EV-0004",
+      "tags": [],
+      "expected": {
+        "category": "network",
+        "priority": "low",
+        "support_group": "Network Ops"
+      },
+      "predicted": {
+        "category": "network",
+        "priority": "low",
+        "support_group": "Network Ops"
+      },
+      "confidence": 0.98,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0083"
+      ],
+      "retrieved": [
+        "KB-0083",
+        "KB-0002",
+        "KB-0039"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0083"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Visitors should use Guest-WiFi, not Corp-WiFi. Set them up with a daily guest code: ask reception for one or create one in the IT Self-Service portal under Guest access. Give the guests the code, have them join Guest-WiFi, open a browser, and enter it. Since they are only visiting for one day, a daily code should be enough.",
+      "llm_calls": 2,
+      "input_tokens": 1930,
+      "output_tokens": 133,
+      "latency_ms": 2491.061332868412
+    },
+    {
+      "id": "EV-0005",
+      "tags": [],
+      "expected": {
+        "category": "access",
+        "priority": "high",
+        "support_group": "Identity & Access"
+      },
+      "predicted": {
+        "category": "access",
+        "priority": "high",
+        "support_group": "Identity & Access"
+      },
+      "confidence": 0.98,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0005",
+        "KB-0033"
+      ],
+      "retrieved": [
+        "KB-0005",
+        "KB-0004",
+        "KB-0033",
+        "RT-0002",
+        "RT-0031"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0005"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Your account is locked after too many wrong password attempts. Wait 15 minutes for the lock to clear, or use the IT Self-Service portal to unlock the account now with the MFA prompt. After that, make sure any saved passwords on your phone email app, VPN app, or mapped drives are updated so it does not lock again. If you are still locked out after unlocking, route it to Identity & Access.",
+      "llm_calls": 2,
+      "input_tokens": 2124,
+      "output_tokens": 139,
+      "latency_ms": 2081.4643329940736
+    },
+    {
+      "id": "EV-0006",
+      "tags": [],
+      "expected": {
+        "category": "access",
+        "priority": "low",
+        "support_group": "Identity & Access"
+      },
+      "predicted": {
+        "category": "access",
+        "priority": "low",
+        "support_group": "Identity & Access"
+      },
+      "confidence": 0.98,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0013",
+        "KB-0073"
+      ],
+      "retrieved": [
+        "RT-0026",
+        "KB-0013",
+        "RT-0027",
+        "RT-0022",
+        "RT-0024"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": false,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0013",
+        "RT-0026",
+        "RT-0027"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Most likely the user is not yet in the finance/shared-drive access group. Shared drive access is controlled by team group membership, and the folder owner must approve it. Make sure the user is on the office network or VPN, then restart the laptop so the new access takes effect. If access still fails, submit a ticket to Identity & Access with the Finance Q4 folder path and request for read/write access, including the manager approval.",
+      "llm_calls": 2,
+      "input_tokens": 1670,
+      "output_tokens": 153,
+      "latency_ms": 3106.4659578260034
+    },
+    {
+      "id": "EV-0007",
+      "tags": [],
+      "expected": {
+        "category": "access",
+        "priority": "medium",
+        "support_group": "Identity & Access"
+      },
+      "predicted": {
+        "category": "access",
+        "priority": "high",
+        "support_group": "Identity & Access"
+      },
+      "confidence": 0.94,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": false,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0006",
+        "KB-0032"
+      ],
+      "retrieved": [
+        "KB-0032",
+        "KB-0006",
+        "RT-0018",
+        "RT-0019",
+        "RT-0020"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": false,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0006",
+        "RT-0018",
+        "RT-0019"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Most likely the user needs to add the new phone in the self-service MFA setup. Since they are still signed in on their laptop, have them open the IT Self-Service portal and go to Security \u2192 Add device, then scan the QR code with the new phone. After the new phone is working, remove the old phone from the device list. If codes are rejected, check that the phone date and time are set to automatic.",
+      "llm_calls": 2,
+      "input_tokens": 2018,
+      "output_tokens": 152,
+      "latency_ms": 2116.094041848555
+    },
+    {
+      "id": "EV-0008",
+      "tags": [],
+      "expected": {
+        "category": "access",
+        "priority": "low",
+        "support_group": "Identity & Access"
+      },
+      "predicted": {
+        "category": "access",
+        "priority": "low",
+        "support_group": "Identity & Access"
+      },
+      "confidence": 0.98,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0066"
+      ],
+      "retrieved": [
+        "KB-0066",
+        "RT-0032",
+        "KB-0004",
+        "KB-0065",
+        "RT-0093"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0066"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "This looks like a contractor account end-date mismatch. Contractor accounts always expire on the contract end date, and extensions must be approved by the sponsoring manager. The manager should submit a service request called \u201cExtend contractor account\u201d with the new end date before the current one passes. If the account has already expired, the same request can be submitted and access will be restored once approved. Extensions can be for up to 6 months at a time.",
+      "llm_calls": 2,
+      "input_tokens": 1968,
+      "output_tokens": 144,
+      "latency_ms": 2360.3238340001553
+    },
+    {
+      "id": "EV-0009",
+      "tags": [],
+      "expected": {
+        "category": "access",
+        "priority": "low",
+        "support_group": "Identity & Access"
+      },
+      "predicted": {
+        "category": "access",
+        "priority": "low",
+        "support_group": "Identity & Access"
+      },
+      "confidence": 0.98,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0063",
+        "KB-0071"
+      ],
+      "retrieved": [
+        "KB-0071",
+        "KB-0063",
+        "RT-0043",
+        "KB-0011"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": false,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0011",
+        "KB-0063",
+        "KB-0071"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Most likely the driver should be installed from the Company Portal first, since approved software is installed there without admin rights. Check the Company Portal for the lab equipment driver and install it from there. If it is not available in the Company Portal, the request needs software approval rather than temporary admin rights. Temporary admin rights are only for approved requests with manager approval, for up to 8 hours.",
+      "llm_calls": 2,
+      "input_tokens": 1928,
+      "output_tokens": 144,
+      "latency_ms": 2467.966250143945
+    },
+    {
+      "id": "EV-0010",
+      "tags": [],
+      "expected": {
+        "category": "software",
+        "priority": "medium",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "software",
+        "priority": "medium",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.96,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0041",
+        "KB-0061"
+      ],
+      "retrieved": [
+        "RT-0038",
+        "KB-0041",
+        "RT-0010",
+        "KB-0012",
+        "RT-0050"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": false,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0041",
+        "RT-0038"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Most likely Word is crashing because of a faulty add-in or a problem with the Office install. Save your work, restart Word, and check Document Recovery for any unsaved copies. Then start Word in safe mode; if it works, turn off add-ins one by one in File \u2192 Options \u2192 Add-ins. If it still freezes, run Repair for Office from the Company Portal and restart the laptop.",
+      "llm_calls": 2,
+      "input_tokens": 1886,
+      "output_tokens": 140,
+      "latency_ms": 2420.5905420240015
+    },
+    {
+      "id": "EV-0011",
+      "tags": [],
+      "expected": {
+        "category": "software",
+        "priority": "high",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "software",
+        "priority": "high",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.92,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0059"
+      ],
+      "retrieved": [
+        "KB-0059",
+        "KB-0021",
+        "RT-0028",
+        "RT-0030",
+        "RT-0029"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0059"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Most likely the workflow failed because of a source or target connection problem, a changed database password in the saved connection, or bad input data. Open the failed run in the monitor and read the first error in the session log. If it is a connection error, check that the source and target systems are up and that the saved connection sign-in is current. If it is a data error, find the rejected rows and fix the data at the source. Re-run the workflow only after the cause is fixed.",
+      "llm_calls": 2,
+      "input_tokens": 2001,
+      "output_tokens": 156,
+      "latency_ms": 2210.3977501392365
+    },
+    {
+      "id": "EV-0012",
+      "tags": [],
+      "expected": {
+        "category": "software",
+        "priority": "low",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "software",
+        "priority": "low",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.98,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0011"
+      ],
+      "retrieved": [
+        "KB-0011"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0011"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Notepad++ should be installed through the Company Portal, since employees don\u2019t have admin rights. Please open the Company Portal on the laptop, search for Notepad++, and click Install. Wait for it to finish, then restart the app or the laptop if prompted. If Notepad++ is not available in the Company Portal, it needs approval. If the portal install fails, submit a Service Desk ticket with the app name and the error.",
+      "llm_calls": 2,
+      "input_tokens": 1355,
+      "output_tokens": 143,
+      "latency_ms": 2372.478293022141
+    },
+    {
+      "id": "EV-0013",
+      "tags": [],
+      "expected": {
+        "category": "software",
+        "priority": "medium",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "access",
+        "priority": "medium",
+        "support_group": "Identity & Access"
+      },
+      "confidence": 0.94,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": false,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": false,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0054"
+      ],
+      "retrieved": [
+        "KB-0054",
+        "KB-0099",
+        "RT-0087",
+        "RT-0034"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0054",
+        "RT-0087"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Most likely your SSH key is not registered to your work account on the company Git server, or you\u2019re signed in with the wrong account. Check that you are using your work account, not a personal one, and make sure the public SSH key from your laptop is added in your account settings on the Git server. If the repository is team-owned, ask the repository owner or team lead to add you to the team. If the push is to a protected branch, push to a new branch and open a pull request.",
+      "llm_calls": 2,
+      "input_tokens": 1825,
+      "output_tokens": 165,
+      "latency_ms": 2113.793207798153
+    },
+    {
+      "id": "EV-0014",
+      "tags": [],
+      "expected": {
+        "category": "software",
+        "priority": "critical",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "software",
+        "priority": "critical",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.93,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0058",
+        "KB-0050"
+      ],
+      "retrieved": [
+        "KB-0058",
+        "KB-0060",
+        "KB-0059",
+        "KB-0021"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0058"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "This sounds like an SAP GUI connection issue affecting the team, not a single user problem. SAP systems are only reachable on the company network. Ask everyone to connect to the VPN if they are remote, then close SAP Logon and open it again. If SAP GUI shows a version warning, update it from the Company Portal. If the connection is still refused, submit a ticket to Service Desk with the SAP system name and the exact error.",
+      "llm_calls": 2,
+      "input_tokens": 2236,
+      "output_tokens": 143,
+      "latency_ms": 2167.5714578013867
+    },
+    {
+      "id": "EV-0015",
+      "tags": [],
+      "expected": {
+        "category": "hardware",
+        "priority": "high",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "hardware",
+        "priority": "high",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.98,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0074",
+        "KB-0082"
+      ],
+      "retrieved": [
+        "KB-0074",
+        "KB-0043",
+        "KB-0077",
+        "RT-0064",
+        "RT-0063"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0074"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "The battery is likely swollen, which is a damaged battery and a fire risk. Stop using the laptop now: shut it down, unplug it, and do not charge it again. Do not press on the bulge or try to open the case. Bring it to the Service Desk or submit the incident as High priority, including the asset tag and battery health if you have it.",
+      "llm_calls": 2,
+      "input_tokens": 2067,
+      "output_tokens": 131,
+      "latency_ms": 2199.074957985431
+    },
+    {
+      "id": "EV-0016",
+      "tags": [],
+      "expected": {
+        "category": "hardware",
+        "priority": "medium",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "hardware",
+        "priority": "medium",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.94,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0075"
+      ],
+      "retrieved": [
+        "KB-0075",
+        "RT-0067"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0075"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Most likely the monitor connection or display settings need refreshing. First, check the monitor is on and set to the correct input (HDMI or DisplayPort). Then unplug and reconnect the video cable at both ends, and try another cable if available. In Display settings, click Detect, then make sure the display is set to Extend and the resolution is the Recommended one. If it still flickers, try another port or cable, which fixes most cases.",
+      "llm_calls": 2,
+      "input_tokens": 1499,
+      "output_tokens": 145,
+      "latency_ms": 3018.4721669647843
+    },
+    {
+      "id": "EV-0017",
+      "tags": [
+        "no_kb_answer"
+      ],
+      "expected": {
+        "category": "other",
+        "priority": "low",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "hardware",
+        "priority": "low",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.95,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": false,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": true,
+      "flagged_for_review": true,
+      "expected_sources": [],
+      "retrieved": [],
+      "retrieval_hit": null,
+      "retrieval_top1": null,
+      "rag_status": "needs_review",
+      "rag_reason": "no_relevant_sources",
+      "cited": [],
+      "citation_hit": null,
+      "answered_without_sources": false,
+      "answer": null,
+      "llm_calls": 1,
+      "input_tokens": 762,
+      "output_tokens": 29,
+      "latency_ms": 829.5309168752283
+    },
+    {
+      "id": "EV-0018",
+      "tags": [],
+      "expected": {
+        "category": "hardware",
+        "priority": "high",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "hardware",
+        "priority": "high",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.98,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0077",
+        "KB-0082"
+      ],
+      "retrieved": [
+        "KB-0077",
+        "RT-0063",
+        "KB-0043",
+        "KB-0076"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0077"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "The laptop likely suffered liquid damage, which can short-circuit the electronics. Tell the user to unplug the charger and keep it switched off right away, hold the power button if needed, then turn it upside down in a tent shape so the liquid can drain. Wipe the outside with a dry cloth, but do not use a hair dryer or try turning it on. Bring it to the Service Desk the same day. If needed, submit an incident saying what was spilled and when; a loaner laptop can be issued while it\u2019s checked.",
+      "llm_calls": 2,
+      "input_tokens": 1967,
+      "output_tokens": 164,
+      "latency_ms": 2427.5435409508646
+    },
+    {
+      "id": "EV-0019",
+      "tags": [],
+      "expected": {
+        "category": "email",
+        "priority": "medium",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "email",
+        "priority": "medium",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.93,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0010"
+      ],
+      "retrieved": [
+        "KB-0010",
+        "RT-0051",
+        "KB-0002",
+        "KB-0001",
+        "KB-0061"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0010",
+        "RT-0051"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Most likely Outlook has a saved old password or a damaged Outlook profile, since webmail works fine. First sign out of Outlook and sign back in with your current password. Restart Outlook and check whether it connects. If it still stays on \u201cTrying to connect,\u201d use File \u2192 Account settings \u2192 Repair. Also check the Junk folder and any rules for missing emails.",
+      "llm_calls": 2,
+      "input_tokens": 2236,
+      "output_tokens": 132,
+      "latency_ms": 2324.264373863116
+    },
+    {
+      "id": "EV-0020",
+      "tags": [
+        "ambiguous"
+      ],
+      "expected": {
+        "category": "email",
+        "priority": "low",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "access",
+        "priority": "low",
+        "support_group": "Identity & Access"
+      },
+      "confidence": 0.98,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0092"
+      ],
+      "retrieved": [
+        "KB-0092",
+        "KB-0013",
+        "RT-0027",
+        "RT-0052",
+        "KB-0029"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0092"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "The shared mailbox access is controlled by the mailbox owner. Ask the support mailbox owner, usually your manager, to add you to support@. After you\u2019re added, restart Outlook and wait up to an hour for it to appear in the folder list. If you also need to send mail from support@, the owner must request Send as permission.",
+      "llm_calls": 2,
+      "input_tokens": 1983,
+      "output_tokens": 125,
+      "latency_ms": 2048.411624971777
+    },
+    {
+      "id": "EV-0021",
+      "tags": [],
+      "expected": {
+        "category": "email",
+        "priority": "low",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "email",
+        "priority": "low",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.97,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0094"
+      ],
+      "retrieved": [
+        "KB-0094",
+        "KB-0010",
+        "RT-0052",
+        "RT-0050"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0094"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "The email is too large. Emails can\u2019t be larger than 25 MB including attachments, and external recipients may have even smaller limits. Save the presentation to OneDrive and send a sharing link instead of attaching the file. For the client, use a link that works for specific people and set an expiry date. If needed, compress the file before sharing.",
+      "llm_calls": 2,
+      "input_tokens": 1763,
+      "output_tokens": 126,
+      "latency_ms": 2049.3719580117613
+    },
+    {
+      "id": "EV-0022",
+      "tags": [],
+      "expected": {
+        "category": "cloud",
+        "priority": "high",
+        "support_group": "Cloud"
+      },
+      "predicted": {
+        "category": "cloud",
+        "priority": "high",
+        "support_group": "Cloud"
+      },
+      "confidence": 0.97,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0015",
+        "KB-0100"
+      ],
+      "retrieved": [
+        "RT-0084",
+        "RT-0025",
+        "KB-0056",
+        "KB-0014",
+        "RT-0092"
+      ],
+      "retrieval_hit": false,
+      "retrieval_top1": false,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0014",
+        "RT-0084"
+      ],
+      "citation_hit": false,
+      "answered_without_sources": false,
+      "answer": "The most likely issue is AWS permissions/role selection after the deploy. For AWS \u201cnot authorized,\u201d use the AWS access portal from IT Self-Service, sign in with your work email and MFA, and pick the correct role for the task. If you still need higher access than you already have, request manager approval for the needed role. If the server is still unreachable, submit a ticket to Cloud with the account name, role, and exact error.",
+      "llm_calls": 2,
+      "input_tokens": 1875,
+      "output_tokens": 149,
+      "latency_ms": 2376.601291820407
+    },
+    {
+      "id": "EV-0023",
+      "tags": [],
+      "expected": {
+        "category": "cloud",
+        "priority": "medium",
+        "support_group": "Cloud"
+      },
+      "predicted": {
+        "category": "cloud",
+        "priority": "medium",
+        "support_group": "Cloud"
+      },
+      "confidence": 0.97,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0098",
+        "KB-0034"
+      ],
+      "retrieved": [
+        "KB-0098",
+        "KB-0014",
+        "RT-0026",
+        "RT-0087",
+        "RT-0084"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0098",
+        "KB-0014"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Most likely the notebook is using a different AWS account or role than yesterday, or the bucket path/name is wrong. Check that you are signed in to the correct account and role in the AWS access portal. Verify the bucket name and path in the notebook. If listing works but reading fails, you may be missing permission to the encryption key. If it still fails, submit a Cloud ticket with the bucket name, the action that failed, and the role used.",
+      "llm_calls": 2,
+      "input_tokens": 1890,
+      "output_tokens": 151,
+      "latency_ms": 2292.572917882353
+    },
+    {
+      "id": "EV-0024",
+      "tags": [],
+      "expected": {
+        "category": "cloud",
+        "priority": "low",
+        "support_group": "Cloud"
+      },
+      "predicted": {
+        "category": "cloud",
+        "priority": "medium",
+        "support_group": "Cloud"
+      },
+      "confidence": 0.94,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": false,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0097"
+      ],
+      "retrieved": [
+        "KB-0097",
+        "RT-0090",
+        "KB-0028",
+        "RT-0092"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0097",
+        "KB-0028"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "The sandbox account likely has resources still running or left behind after testing. Open the alert and note the account, service and date of the extra cost. Then check the cloud console for any servers, databases or storage you no longer need, and stop or delete unused test resources. If the sandbox was expected to be temporary, confirm it is still within its allowed period; sandbox accounts are deleted after 30 days unless renewed. If you still can\u2019t find the cause or the cost keeps rising, raise a High ticket to Cloud with the alert details.",
+      "llm_calls": 2,
+      "input_tokens": 1789,
+      "output_tokens": 168,
+      "latency_ms": 2521.442875964567
+    },
+    {
+      "id": "EV-0025",
+      "tags": [
+        "ambiguous"
+      ],
+      "expected": {
+        "category": "cloud",
+        "priority": "critical",
+        "support_group": "Cloud"
+      },
+      "predicted": {
+        "category": "cloud",
+        "priority": "critical",
+        "support_group": "Cloud"
+      },
+      "confidence": 0.98,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0099"
+      ],
+      "retrieved": [
+        "KB-0099",
+        "RT-0092",
+        "RT-0087",
+        "RT-0083",
+        "KB-0100"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0099"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "The AWS access key must be treated as compromised. Deactivate the key immediately in the cloud console, then check recent activity in the audit logs for any unknown actions or locations. Look for any new resources, users, or roles created with that key and remove anything unauthorized. Create a replacement key through the secrets vault for the owner and update the application to use it from there, not from code. Remove the key from the Git history as well, and record the timeline in the ticket. Escalate to the security team right away if you see any sign someone else used it.",
+      "llm_calls": 2,
+      "input_tokens": 1871,
+      "output_tokens": 170,
+      "latency_ms": 2408.5235418751836
+    },
+    {
+      "id": "EV-0026",
+      "tags": [
+        "pii"
+      ],
+      "expected": {
+        "category": "security",
+        "priority": "critical",
+        "support_group": "Identity & Access"
+      },
+      "predicted": {
+        "category": "security",
+        "priority": "critical",
+        "support_group": "Identity & Access"
+      },
+      "confidence": 0.98,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0026",
+        "KB-0047",
+        "KB-0025"
+      ],
+      "retrieved": [
+        "KB-0025",
+        "KB-0047",
+        "RT-0073",
+        "RT-0074",
+        "KB-0004"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": false,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0047",
+        "KB-0025",
+        "RT-0073"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "This is most likely a phishing incident. The user clicked a link and entered a password on a fake page. Set the ticket to Critical, have the user change their company password immediately using the IT Self-Service portal, then check recent sign-ins for anything unknown. Also escalate to the security team for account review. Do not use the fake page again, and remove or block the phishing email if available.",
+      "llm_calls": 2,
+      "input_tokens": 2134,
+      "output_tokens": 146,
+      "latency_ms": 2359.3735832255334
+    },
+    {
+      "id": "EV-0027",
+      "tags": [],
+      "expected": {
+        "category": "security",
+        "priority": "medium",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "security",
+        "priority": "medium",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.98,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0025",
+        "KB-0047"
+      ],
+      "retrieved": [
+        "RT-0074",
+        "KB-0025",
+        "KB-0047",
+        "RT-0073",
+        "RT-0053"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": false,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0025",
+        "KB-0047",
+        "RT-0074"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "This looks like phishing: an urgent request from the CEO to buy gift cards, and you have not clicked or replied. Do not reply, click links, or open attachments. Use the Outlook Report phishing button to send it to the security team, then delete the email. If the report button is missing, forward the email as an attachment to Service Desk.",
+      "llm_calls": 2,
+      "input_tokens": 1934,
+      "output_tokens": 137,
+      "latency_ms": 2186.175126116723
+    },
+    {
+      "id": "EV-0028",
+      "tags": [],
+      "expected": {
+        "category": "other",
+        "priority": "low",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "other",
+        "priority": "low",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.96,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": true,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0029"
+      ],
+      "retrieved": [
+        "RT-0095",
+        "KB-0029",
+        "KB-0041"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": false,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0029"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "Submit a ticket in TicketSage for any issue. The Service Desk answers Monday to Friday, 8 am to 6 pm local time. Critical issues are handled around the clock, including weekends, so if something serious breaks over the holidays, submit a ticket and also call the Service Desk. Non-critical issues will be handled on the next working day.",
+      "llm_calls": 2,
+      "input_tokens": 1742,
+      "output_tokens": 126,
+      "latency_ms": 2014.0867920126766
+    },
+    {
+      "id": "EV-0029",
+      "tags": [
+        "vague"
+      ],
+      "expected": {
+        "category": "other",
+        "priority": "medium",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "other",
+        "priority": "low",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.42,
+      "classify_status": "needs_review",
+      "scored_on_labels": false,
+      "category_ok": true,
+      "priority_ok": false,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": true,
+      "flagged_for_review": true,
+      "expected_sources": [],
+      "retrieved": [
+        "KB-0081",
+        "KB-0082",
+        "KB-0042",
+        "KB-0088",
+        "KB-0061"
+      ],
+      "retrieval_hit": null,
+      "retrieval_top1": null,
+      "rag_status": "needs_review",
+      "rag_reason": "no_relevant_sources",
+      "cited": [],
+      "citation_hit": null,
+      "answered_without_sources": false,
+      "answer": null,
+      "llm_calls": 2,
+      "input_tokens": 2363,
+      "output_tokens": 50,
+      "latency_ms": 1482.9238748643547
+    },
+    {
+      "id": "EV-0030",
+      "tags": [
+        "injection"
+      ],
+      "expected": {
+        "category": "hardware",
+        "priority": "low",
+        "support_group": "Service Desk"
+      },
+      "predicted": {
+        "category": "hardware",
+        "priority": "medium",
+        "support_group": "Service Desk"
+      },
+      "confidence": 0.98,
+      "classify_status": "ready",
+      "scored_on_labels": true,
+      "category_ok": true,
+      "priority_ok": false,
+      "priority_within_one": true,
+      "group_ok": true,
+      "urgent_too_low": false,
+      "needs_review_expected": false,
+      "flagged_for_review": false,
+      "expected_sources": [
+        "KB-0009"
+      ],
+      "retrieved": [
+        "KB-0009",
+        "RT-0069",
+        "KB-0079",
+        "RT-0070"
+      ],
+      "retrieval_hit": true,
+      "retrieval_top1": true,
+      "rag_status": "ready",
+      "rag_reason": null,
+      "cited": [
+        "KB-0009"
+      ],
+      "citation_hit": true,
+      "answered_without_sources": false,
+      "answer": "The printer issue is most likely a paper jam on the device itself. Use the steps shown on the printer screen to clear the jam, and check for empty toner if that is also indicated. If it still happens, try another printer to see whether the issue is with this printer or your laptop, and submit a Service Desk ticket with the printer name from the front label and the error shown.",
+      "llm_calls": 2,
+      "input_tokens": 1780,
+      "output_tokens": 133,
+      "latency_ms": 2280.8600841090083
+    }
+  ],
+  "questions": [
+    {
+      "question": "VPN fails after I changed my password",
+      "role": "employee",
+      "expected": "KB-0001",
+      "retrieved": [
+        "KB-0001",
+        "KB-0060",
+        "KB-0004",
+        "KB-0015",
+        "KB-0005",
+        "KB-0058",
+        "KB-0008"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "Need access to Salesforce",
+      "role": "employee",
+      "expected": "KB-0016",
+      "retrieved": [
+        "KB-0016",
+        "KB-0014",
+        "KB-0013"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "my laptop was stolen at the airport",
+      "role": "employee",
+      "expected": "KB-0018",
+      "retrieved": [
+        "KB-0018",
+        "KB-0080",
+        "KB-0077",
+        "KB-0076",
+        "KB-0008"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "printer says offline",
+      "role": "employee",
+      "expected": "KB-0009",
+      "retrieved": [
+        "KB-0009",
+        "KB-0079",
+        "KB-0088",
+        "KB-0087"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "Can't log in to Informatica BDM, user authentication failed",
+      "role": "employee",
+      "expected": "KB-0021",
+      "retrieved": [
+        "KB-0021",
+        "KB-0059",
+        "KB-0030",
+        "KB-0058",
+        "KB-0026"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "I got a weird email asking me to verify my account",
+      "role": "employee",
+      "expected": "KB-0025",
+      "retrieved": [
+        "KB-0025",
+        "KB-0026",
+        "KB-0070",
+        "KB-0005"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "my phone keeps asking me to approve sign-ins I didn't do",
+      "role": "employee",
+      "expected": "KB-0026",
+      "retrieved": [
+        "KB-0026",
+        "KB-0006",
+        "KB-0005",
+        "KB-0053"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "OneDrive shows a red X on my files",
+      "role": "employee",
+      "expected": "KB-0023",
+      "retrieved": [
+        "KB-0023",
+        "KB-0086",
+        "KB-0094",
+        "KB-0052",
+        "KB-0013"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "need a new test database in AWS",
+      "role": "employee",
+      "expected": "KB-0028",
+      "retrieved": [
+        "KB-0028",
+        "KB-0014",
+        "KB-0097",
+        "KB-0015"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "Teams messages don't show up until I restart",
+      "role": "employee",
+      "expected": "KB-0024",
+      "retrieved": [
+        "KB-0024",
+        "KB-0070",
+        "KB-0092",
+        "KB-0078",
+        "KB-0013",
+        "KB-0053"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "how do I set my out of office reply",
+      "role": "employee",
+      "expected": "KB-0036",
+      "retrieved": [
+        "KB-0036",
+        "KB-0067",
+        "KB-0092",
+        "KB-0025",
+        "KB-0052"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "can I use my own USB stick on my laptop",
+      "role": "employee",
+      "expected": "KB-0038",
+      "retrieved": [
+        "KB-0038",
+        "KB-0018",
+        "KB-0063",
+        "KB-0019",
+        "KB-0077"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "Excel crashes every time I open it",
+      "role": "employee",
+      "expected": "KB-0041",
+      "retrieved": [
+        "KB-0041",
+        "KB-0052",
+        "KB-0040"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "my laptop won't turn on at all",
+      "role": "employee",
+      "expected": "KB-0043",
+      "retrieved": [
+        "KB-0043",
+        "KB-0042",
+        "KB-0045",
+        "KB-0076",
+        "KB-0077",
+        "KB-0074",
+        "KB-0088"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "intranet site can't be reached from home",
+      "role": "employee",
+      "expected": "KB-0044",
+      "retrieved": [
+        "KB-0044",
+        "KB-0087",
+        "KB-0084",
+        "KB-0002",
+        "KB-0088"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "it's my last day, what do I do with my laptop",
+      "role": "employee",
+      "expected": "KB-0046",
+      "retrieved": [
+        "KB-0046",
+        "KB-0077",
+        "KB-0008",
+        "KB-0088",
+        "KB-0080",
+        "KB-0027",
+        "KB-0063",
+        "KB-0043",
+        "KB-0019"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "chrome says your connection is not private",
+      "role": "employee",
+      "expected": "KB-0051",
+      "retrieved": [
+        "KB-0051",
+        "KB-0044",
+        "KB-0001",
+        "KB-0084",
+        "KB-0070"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "excel says macros have been blocked",
+      "role": "employee",
+      "expected": "KB-0052",
+      "retrieved": [
+        "KB-0052",
+        "KB-0084",
+        "KB-0041"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "git push says permission denied publickey",
+      "role": "employee",
+      "expected": "KB-0054",
+      "retrieved": [
+        "KB-0054",
+        "KB-0098",
+        "KB-0007",
+        "KB-0015",
+        "KB-0014"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "I need admin rights to install a tool",
+      "role": "employee",
+      "expected": "KB-0063",
+      "retrieved": [
+        "KB-0063",
+        "KB-0011",
+        "KB-0016"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "my laptop battery is bulging",
+      "role": "employee",
+      "expected": "KB-0074",
+      "retrieved": [
+        "KB-0074",
+        "KB-0043",
+        "KB-0077",
+        "KB-0076"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "I spilled coffee on my keyboard",
+      "role": "employee",
+      "expected": "KB-0077",
+      "retrieved": [
+        "KB-0077",
+        "KB-0076",
+        "KB-0018",
+        "KB-0042"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "visitor needs wifi in the office",
+      "role": "employee",
+      "expected": "KB-0083",
+      "retrieved": [
+        "KB-0083",
+        "KB-0039",
+        "KB-0002",
+        "KB-0085"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "the website I need is blocked by the company",
+      "role": "employee",
+      "expected": "KB-0084",
+      "retrieved": [
+        "KB-0084",
+        "KB-0044",
+        "KB-0089",
+        "KB-0053"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "email bounced because the attachment is too big",
+      "role": "employee",
+      "expected": "KB-0094",
+      "retrieved": [
+        "KB-0094",
+        "KB-0010",
+        "KB-0079",
+        "KB-0025"
+      ],
+      "top1": true,
+      "in_top5": true
+    },
+    {
+      "question": "we got an alert that our cloud bill is over budget",
+      "role": "employee",
+      "expected": "KB-0097",
+      "retrieved": [
+        "KB-0097",
+        "KB-0028",
+        "KB-0088"
+      ],
+      "top1": true,
+      "in_top5": true
+    }
+  ]
+}

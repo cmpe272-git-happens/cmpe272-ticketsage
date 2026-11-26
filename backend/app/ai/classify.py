@@ -32,7 +32,9 @@ from app.taxonomy import (
 
 logger = logging.getLogger("app.ai.classify")
 
-PROMPT_VERSION = "classify_v1"
+# v2 (2026-11-25): clearer category, priority and routing rules after the first eval
+# (docs/eval/results/2026-11-25-openai-gpt-5.4-mini.md). v1 is kept for comparison.
+PROMPT_VERSION = "classify_v2"
 PROMPT_FILE = Path(__file__).parent / "prompts" / f"{PROMPT_VERSION}.md"
 SCHEMA_NAME = "ticket_classification"
 # Below this the suggestion is still shown, but marked for human review.
