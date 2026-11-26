@@ -1,0 +1,98 @@
+# Deploys main to the AWS instance after CI passes on main (#35), or on demand from the
+# Actions tab. No SSH and no stored AWS keys: the job signs in to AWS with GitHub's OIDC
+# token (role GitHubDeployRole in infra/aws/ticketsage.yaml, trusted only for main) and
+# runs infra/aws/deploy.sh on the instance through Session Manager.
+#
+# Needs three repository variables (Settings → Secrets and variables → Actions →
+# Variables); without them the job skips with a notice:
+#   AWS_DEPLOY_ROLE_ARN   the stack's DeployRoleArn output
+#   EC2_INSTANCE_ID       the stack's InstanceId output
+#   APP_URL               the stack's AppUrl output (for the health check)
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; a deploy that has started always finishes.
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # for the AWS OIDC sign-in
+
+jobs:
+  deploy:
+    name: Deploy to AWS
+    # After a green CI run for a push to main, or by hand on main.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      AWS_REGION: us-west-2
+      ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      APP_URL: ${{ vars.APP_URL }}
+      # The commit CI checked; a manual run deploys the latest main.
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Check the deploy settings
+        id: settings
+        run: |
+          if [ -z "$ROLE_ARN" ] || [ -z "$INSTANCE_ID" ]; then
+            echo "::notice::AWS_DEPLOY_ROLE_ARN or EC2_INSTANCE_ID is not set; skipping the deploy (see infra/aws/README.md, section 4)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign in to AWS
+        if: steps.settings.outputs.ready == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: ticketsage-deploy-${{ github.run_id }}
+
+      - name: Run deploy.sh on the instance
+        if: steps.settings.outputs.ready == 'true'
+        run: |
+          # Run the deploy script from the commit being deployed, so a change to the
+          # script takes effect on the same deploy. It runs as ec2-user, who owns the repo.
+          remote="cd ~/cmpe272-ticketsage && git fetch --quiet origin main && bash <(git show $DEPLOY_SHA:infra/aws/deploy.sh) $DEPLOY_SHA"
+          params="$(jq -cn --arg cmd "sudo -u ec2-user -i bash -c '$remote'" \
+            '{commands: [$cmd], executionTimeout: ["2100"]}')"
+          command_id="$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "Deploy ${DEPLOY_SHA:0:7} (run ${GITHUB_RUN_ID})" \
+            --parameters "$params" \
+            --query Command.CommandId --output text)"
+          echo "Session Manager command $command_id"
+
+          status=Pending
+          for _ in $(seq 1 210); do
+            sleep 10
+            status="$(aws ssm get-command-invocation --command-id "$command_id" \
+              --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)"
+            case "$status" in Pending | InProgress | Delayed) continue ;; *) break ;; esac
+          done
+
+          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+            --query StandardOutputContent --output text
+          echo "--- stderr ---"
+          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+            --query StandardErrorContent --output text
+          echo "Status: $status"
+          [ "$status" = Success ] || { echo "::error::Deploy failed on the instance (status $status)"; exit 1; }
+
+      - name: Health check
+        if: steps.settings.outputs.ready == 'true' && env.APP_URL != ''
+        run: curl --fail --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors "$APP_URL/api/health"

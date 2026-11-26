@@ -2,8 +2,9 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   TicketSage demo environment (CMPE 272): one EC2 instance running Docker Compose,
   the ticket-events SNS topic fanning out to the ticket-events and ai-events SQS queues
-  (each with a dead-letter queue), an IAM role scoped to them, and an S3 bucket for
-  nightly database backups. See infra/aws/README.md.
+  (each with a dead-letter queue), an IAM role scoped to them, an S3 bucket for
+  nightly database backups, and a role GitHub Actions uses to deploy main to the
+  instance through Session Manager. See infra/aws/README.md.
 
 Parameters:
   InstanceType:
@@ -33,6 +34,17 @@ Parameters:
     Type: String
     Default: ai-events
     Description: Queue the AI worker reads (TicketCreated and TicketResolved only).
+  GitHubRepo:
+    Type: String
+    Default: cmpe272-git-happens/cmpe272-ticketsage
+    Description: owner/name of the GitHub repository whose main branch may deploy.
+  CreateGitHubOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      An AWS account can have only one OIDC provider for token.actions.githubusercontent.com.
+      Leave "true" unless `aws iam list-open-id-connect-providers` already lists it.
   ImageId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
@@ -41,6 +53,7 @@ Parameters:
 Conditions:
   HasSshCidr: !Not [!Equals [!Ref SshCidr, ""]]
   HasKeyName: !Not [!Equals [!Ref KeyName, ""]]
+  CreateOidcProvider: !Equals [!Ref CreateGitHubOidcProvider, "true"]
 
 Resources:
   # --- Messaging (same settings as infra/localstack/init-sqs.sh) ---
@@ -198,6 +211,56 @@ Resources:
     Properties:
       Roles: [!Ref InstanceRole]
 
+  # --- Deploys from GitHub Actions (.github/workflows/deploy.yml; no access keys) ---
+  # GitHub signs each workflow run with a short-lived OIDC token. AWS trusts it only for
+  # this repository's main branch, and the role can only run commands on this instance.
+
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      ThumbprintList:
+        - 6938fd4d98bab03faadb97b34396831e3780aea1
+        - 1c58a3a8518e8759bf075b76b750d4f2df264fcd
+
+  GitHubDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: GitHub Actions deploys main to the TicketSage instance via Session Manager
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - CreateOidcProvider
+                - !Ref GitHubOidcProvider
+                - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:ref:refs/heads/main"
+      Policies:
+        - PolicyName: ticketsage-deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript"
+              - Effect: Allow
+                # These two don't support resource-level permissions.
+                Action:
+                  - ssm:GetCommandInvocation
+                  - ssm:ListCommandInvocations
+                Resource: "*"
+
   # --- Network ---
 
   WebSecurityGroup:
@@ -308,3 +371,6 @@ Outputs:
     Value: !Ref AiEventsDLQ
   BackupBucket:
     Value: !Ref BackupBucket
+  DeployRoleArn:
+    Description: AWS_DEPLOY_ROLE_ARN repository variable for the GitHub Actions deploy
+    Value: !GetAtt GitHubDeployRole.Arn
