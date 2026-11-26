@@ -177,3 +177,11 @@ export interface OverrideRequest {
   support_group_id: number
   note?: string
 }
+
+/** POST /kb/suggest: an answer from public KB documents while an employee types a ticket. */
+export interface SelfServiceAnswer {
+  /** null when nothing relevant was found or the AI failed; the form just lets them submit. */
+  answer: string | null
+  sources: AISource[]
+  status_reason: AIStatusReason | null
+}
