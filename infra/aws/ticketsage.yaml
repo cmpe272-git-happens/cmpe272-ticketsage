@@ -38,6 +38,16 @@ Parameters:
     Type: String
     Default: cmpe272-git-happens/cmpe272-ticketsage
     Description: owner/name of the GitHub repository whose main branch may deploy.
+  GitHubOwnerId:
+    Type: String
+    Default: "323856201"
+    Description: >-
+      Numeric id of the repository owner. GitHub's OIDC tokens can name the repository as
+      owner@ownerId/name@repoId, so the deploy role trusts that form too.
+  GitHubRepoId:
+    Type: String
+    Default: "1435911667"
+    Description: Numeric id of the repository (GET /repos/{owner}/{repo} → id).
   CreateGitHubOidcProvider:
     Type: String
     Default: "true"
@@ -243,7 +253,13 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:ref:refs/heads/main"
+                # Either form of the subject, main branch only.
+                token.actions.githubusercontent.com:sub:
+                  - !Sub "repo:${GitHubRepo}:ref:refs/heads/main"
+                  - !Sub
+                    - "repo:${Owner}@${GitHubOwnerId}/${Name}@${GitHubRepoId}:ref:refs/heads/main"
+                    - Owner: !Select [0, !Split ["/", !Ref GitHubRepo]]
+                      Name: !Select [1, !Split ["/", !Ref GitHubRepo]]
       Policies:
         - PolicyName: ticketsage-deploy
           PolicyDocument:
