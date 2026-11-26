@@ -37,8 +37,10 @@ from app.taxonomy import AISuggestionStatus, Role
 
 logger = logging.getLogger("app.ai.rag")
 
-PROMPT_VERSION = "rag_v1"
-PROMPT_FILE = Path(__file__).parent / "prompts" / f"{PROMPT_VERSION}.md"
+PROMPT_VERSION = "rag_v1"  # answers for the support agent (AI panel)
+# Answers for employees on the submit form (POST /kb/suggest), written to them directly.
+SELF_SERVICE_PROMPT_VERSION = "rag_self_service_v1"
+PROMPTS_DIR = Path(__file__).parent / "prompts"
 SCHEMA_NAME = "ticket_resolution"
 # Documents sent to the LLM, at most.
 MAX_SOURCES = 5
@@ -130,8 +132,8 @@ def output_schema() -> dict[str, Any]:
 
 
 @cache
-def system_prompt() -> str:
-    return PROMPT_FILE.read_text(encoding="utf-8").strip()
+def system_prompt(prompt_version: str = PROMPT_VERSION) -> str:
+    return (PROMPTS_DIR / f"{prompt_version}.md").read_text(encoding="utf-8").strip()
 
 
 def search_query(ticket: MaskedText) -> str:
@@ -187,8 +189,18 @@ def build_user_message(ticket: MaskedText, sources: Sequence[Source]) -> MaskedT
     return mask_pii("\n\n".join([*blocks, ticket.text]))
 
 
-def generate_answer(ticket: MaskedText, sources: Sequence[Source], llm: LLM) -> RagResult:
+def generate_answer(
+    ticket: MaskedText,
+    sources: Sequence[Source],
+    llm: LLM,
+    *,
+    prompt_version: str = PROMPT_VERSION,
+) -> RagResult:
     """Ask the LLM for a fix that uses only ``sources``. Never raises for LLM problems."""
+
+    def _result(*args, **kwargs) -> RagResult:
+        return _make_result(*args, prompt_version=prompt_version, **kwargs)
+
     if not sources:
         return _result(AISuggestionStatus.NEEDS_REVIEW, StatusReason.NO_RELEVANT_SOURCES)
 
@@ -201,7 +213,10 @@ def generate_answer(ticket: MaskedText, sources: Sequence[Source], llm: LLM) -> 
         usage.attempts = attempt
         try:
             response = llm.generate_json(
-                system=system_prompt(), user=user, schema=schema, schema_name=SCHEMA_NAME
+                system=system_prompt(prompt_version),
+                user=user,
+                schema=schema,
+                schema_name=SCHEMA_NAME,
             )
         except LLMError as exc:
             # The SDK already retried network errors and rate limits; don't retry again.
@@ -252,14 +267,21 @@ def generate_answer(ticket: MaskedText, sources: Sequence[Source], llm: LLM) -> 
 
 
 def suggest_resolution(
-    session: Session, ticket: MaskedText, embedder: Embedder, llm: LLM, *, role: Role | str
+    session: Session,
+    ticket: MaskedText,
+    embedder: Embedder,
+    llm: LLM,
+    *,
+    role: Role | str,
+    prompt_version: str = PROMPT_VERSION,
 ) -> RagResult:
     """Retrieve sources for a masked ticket and generate a cited answer.
 
     ``role`` is whoever will read the answer: ``agent`` for the AI panel, ``employee``
     for self-service, which then only uses documents for everyone.
     """
-    return generate_answer(ticket, retrieve_sources(session, ticket, embedder, role=role), llm)
+    sources = retrieve_sources(session, ticket, embedder, role=role)
+    return generate_answer(ticket, sources, llm, prompt_version=prompt_version)
 
 
 def fake_rag_reply(system: str, user: MaskedText) -> str:
@@ -299,13 +321,14 @@ def _clean(text: str, *, attribute: bool = False) -> str:
     return text.replace('"', "'") if attribute else text
 
 
-def _result(
+def _make_result(
     status: AISuggestionStatus,
     reason: StatusReason | None,
     answer: str | None = None,
     sources: Sequence[KBSource] = (),
     *,
     usage: _Usage | None = None,
+    prompt_version: str = PROMPT_VERSION,
 ) -> RagResult:
     return RagResult(
         status=status,
@@ -313,7 +336,7 @@ def _result(
         answer=answer,
         sources=tuple(sources),
         model=usage.model if usage else None,
-        prompt_version=PROMPT_VERSION,
+        prompt_version=prompt_version,
         attempts=usage.attempts if usage else 0,
         input_tokens=usage.input_tokens if usage else 0,
         output_tokens=usage.output_tokens if usage else 0,
