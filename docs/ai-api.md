@@ -2,7 +2,7 @@
 
 How the frontend gets AI triage results, accepts or overrides them, and asks for self-service answers.
 
-- **Status:** `GET /tickets/{ticket_id}/ai-suggestion` (#45) and accept / override (#49) are live. Suggestions are created by the AI worker (#41).
+- **Status:** `GET /tickets/{ticket_id}/ai-suggestion` (#45) and accept / override (#49) are live. Suggestions are created by the AI worker (#41). `POST /kb/suggest` is live.
 - **Source of truth in code:** `backend/app/ai/schemas.py` (Pydantic) and `backend/app/taxonomy.py` (shared values). A test checks that every example on this page is valid against those models.
 - **Owner:** Sukruti. Questions or changes: comment on #40.
 
@@ -255,6 +255,12 @@ Self-service answers while an employee types a new ticket. Searches **only `publ
 ```
 
 `text` must be 10 to 2000 characters (`422` otherwise).
+
+- **Only documents for everyone**, whoever calls it (agents too), so runbooks and past tickets never appear on the submit form.
+- The text is masked first (including the caller's own name and username); nothing is stored, because no ticket exists yet.
+- The answer is written **to the employee** ("you"), with the `rag_self_service_v1` prompt; the AI panel keeps the agent prompt `rag_v1`.
+- `status_reason` without an answer: `no_relevant_sources` (nothing matched, or the sources weren't enough; no LLM call when nothing matched), or `llm_error` / `invalid_ai_output` if the AI failed. The form should just let the employee submit, as for `no_relevant_sources`.
+- **Rate limit:** 10 requests per minute per user, then `429` with a `Retry-After` header. Each request can make one LLM call, so the form should only ask after the employee stops typing (for example 800 ms) and once the text is at least 10 characters.
 
 ---
 
