@@ -24,12 +24,15 @@ def test_service_request_approval_completes_camunda_manager_task(monkeypatch):
 
 def test_rejection_is_sent_as_a_false_approval_variable(monkeypatch):
     calls = []
+
+    def fake_request(method, path, payload=None):
+        calls.append((method, path, payload))
+        return [{"id": "task"}] if method == "GET" else {}
+
     monkeypatch.setattr(
         camunda,
         "_request",
-        lambda method, path, payload=None: (
-            calls.append((method, path, payload)) or [{"id": "task"}] if method == "GET" else {}
-        ),
+        fake_request,
     )
 
     camunda.complete_approval("process-1", False, "Manager rejected the request")
