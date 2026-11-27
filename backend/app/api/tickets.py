@@ -15,6 +15,7 @@ from app.api.schemas import (
     TicketCreate,
     TicketResponse,
     TicketUpdate,
+    WorkflowStatusResponse,
 )
 from app.db import get_db
 from app.events import EventType
@@ -103,6 +104,23 @@ def approve_ticket(
     db.commit()
     db.refresh(ticket)
     return ticket
+
+
+@router.get("/{ticket_id}/workflow", response_model=WorkflowStatusResponse)
+def workflow_status(
+    ticket_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(current_user)],
+) -> WorkflowStatusResponse:
+    ticket = db.get(Ticket, ticket_id)
+    if ticket is None or not can_view(ticket, user):
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    return WorkflowStatusResponse(
+        ticket_id=ticket.id,
+        status=ticket.workflow_status,
+        instance_id=ticket.workflow_instance_id,
+        started_at=ticket.workflow_started_at,
+    )
 
 
 @router.get("/groups", response_model=list[GroupResponse])
