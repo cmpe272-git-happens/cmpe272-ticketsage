@@ -37,7 +37,9 @@ def test_approval_input_rejects_invalid_decision():
 
 def test_unattended_approval_is_escalated_after_24_hours():
     started = datetime(2026, 11, 20, 10, tzinfo=UTC)
-    ticket = SimpleNamespace(id=9, workflow_status="awaiting_approval", status="new", workflow_started_at=started)
+    ticket = SimpleNamespace(
+        id=9, workflow_status="awaiting_approval", status="new", workflow_started_at=started
+    )
     db = FakeDb([ticket])
 
     assert escalate_overdue_approvals(db, started + timedelta(hours=24)) == 1
