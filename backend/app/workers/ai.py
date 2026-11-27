@@ -44,6 +44,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.classify import build_ticket_text, classify
 from app.ai.duplicates import embed_missing, embed_ticket
+from app.ai.injection import check_injection, rejected_for_injection
 from app.ai.llm.base import LLM
 from app.ai.rag import suggest_resolution
 from app.ai.suggestions import save_suggestion, start_suggestion
@@ -208,6 +209,21 @@ class AIWorker:
             resolution = suggest_resolution(
                 session, text, self._embedder, self._rag_llm, role=Role.AGENT
             )
+            injection = check_injection(f"{ticket.title}\n{ticket.description}")
+            if injection.flagged:
+                # Never sent to the LLM: the agent triages it by hand (#66).
+                logger.warning(
+                    "Ticket %s looks like a prompt injection (%s); not sent to the LLM",
+                    ticket_id,
+                    ", ".join(injection.patterns),
+                )
+                classification, resolution = rejected_for_injection(), None
+            else:
+                text = masked_ticket(session, ticket)
+                classification = classify(text, self._classify_llm)
+                resolution = suggest_resolution(
+                    session, text, self._embedder, self._rag_llm, role=Role.AGENT
+                )
             save_suggestion(session, ticket_id, classification, resolution, record=record)
             audit(
                 session,
@@ -229,6 +245,7 @@ class AIWorker:
                     "input_tokens": record.input_tokens,
                     "output_tokens": record.output_tokens,
                     "latency_ms": round(record.latency_ms),
+                    "injection_patterns": list(injection.patterns),
                 },
             )
             session.commit()

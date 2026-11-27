@@ -2,7 +2,7 @@
 
 How the frontend gets AI triage results, accepts or overrides them, and asks for self-service answers.
 
-- **Status:** `GET /tickets/{ticket_id}/ai-suggestion` (#45) and accept / override (#49) are live. Suggestions are created by the AI worker (#41). `POST /kb/suggest` is live.
+- **Status:** `GET /tickets/{ticket_id}/ai-suggestion` (#45) and accept / override (#49) are live. Suggestions are created by the AI worker (#41). `POST /kb/suggest` and thumbs up / down feedback (#73) are live.
 - **Source of truth in code:** `backend/app/ai/schemas.py` (Pydantic) and `backend/app/taxonomy.py` (shared values). A test checks that every example on this page is valid against those models.
 - **Owner:** Sukruti. Questions or changes: comment on #40.
 
@@ -17,7 +17,7 @@ These are the same as the frontend (`frontend/src/api/types.ts`); a test fails i
 | `category` | `access`, `software`, `hardware`, `network`, `email`, `cloud`, `security`, `other` |
 | `priority` | `low`, `medium`, `high`, `critical` |
 | `status` (AI suggestion) | `pending`, `ready`, `needs_review`, `failed` |
-| `status_reason` | `low_confidence`, `no_relevant_sources` (for `needs_review`); `llm_error`, `invalid_ai_output`, `timed_out` (for `failed`) |
+| `status_reason` | `low_confidence`, `no_relevant_sources` (for `needs_review`); `llm_error`, `invalid_ai_output`, `timed_out`, `possible_prompt_injection` (for `failed`) |
 | `decision` | `accepted`, `overridden` |
 
 Support groups are rows in the `support_groups` table, so the AI returns `{ "id", "name" }` from the database, not a fixed list.
@@ -30,7 +30,8 @@ Support groups are rows in the `support_groups` table, so the AI returns `{ "id"
 ticket created ──▶ pending ──┬──▶ ready ─────────┐
                              ├──▶ needs_review ──┼──▶ agent accepts / overrides ──▶ decision set
                              └──▶ failed         │
-                                  (llm_error, invalid_ai_output, timed_out)
+                                  (llm_error, invalid_ai_output, timed_out,
+                                   possible_prompt_injection)
 ```
 
 | Status | What the AI panel shows |
@@ -41,6 +42,8 @@ ticket created ──▶ pending ──┬──▶ ready ───────�
 | `failed` | "AI suggestion unavailable" (the ticket is handled manually) |
 
 **Timeout rule:** a suggestion still `pending` after **120 seconds** is returned as `failed` with `status_reason: "timed_out"`.
+
+**Prompt-injection rule (#66):** ticket text that tries to give the AI instructions ("ignore all previous instructions", "reveal your system prompt", …) is **not sent to the LLM**. The suggestion is `failed` with `status_reason: "possible_prompt_injection"` and `prompt_version: "injection_filter_v1"`, and the agent triages the ticket by hand. `POST /kb/suggest` returns no answer with the same reason. The filter (`backend/app/ai/injection.py`) is one layer: rephrased attacks can get past it, so the prompts still fence the ticket as data, answers are still checked, and an agent still decides.
 
 ---
 
@@ -53,6 +56,7 @@ ticket created ──▶ pending ──┬──▶ ready ───────�
 | `POST /tickets/{ticket_id}/ai-suggestion/override` | agent, admin | Apply the agent's own values instead | AI panel (#49, #51) |
 | `POST /tickets/similar` | any signed-in user | Likely duplicates while a ticket is typed (employees: only their own tickets) | Submit form (#75) |
 | `GET /tickets/{ticket_id}/similar` | agent, admin, or the requester | Likely duplicates of a ticket | Ticket page (#75) |
+| `POST /tickets/{ticket_id}/ai-suggestion/feedback` | agent, admin | Thumbs up or down on a suggestion | AI panel (#73) |
 | `POST /kb/suggest` | any signed-in user | Self-service answer from **public** KB docs only | Submit form (#56) |
 
 All endpoints need the bearer token. Wrong role → `403`. Errors use FastAPI's format: `{ "detail": "..." }`, or a list for `422` validation errors.
@@ -64,6 +68,7 @@ All endpoints need the bearer token. Wrong role → `403`. Errors use FastAPI's 
 - `resolution.sources` lists only the documents the answer cites (checked against the documents the AI was given), best match first.
 - `resolution` is `null` when no KB document matched (`needs_review`, `no_relevant_sources`) or the answer step failed; the classification is still shown.
 - `prompt_version` names both prompts, e.g. `classify_v1+rag_v1`.
+- `feedback` is `{ "up", "down", "mine" }` for `ready` and `needs_review` suggestions (see below) and `null` otherwise. It's optional, so older clients can ignore it.
 
 Ready:
 
@@ -238,6 +243,51 @@ Recent open tickets that look like the same problem (#70), by vector similarity:
 - **Employees only see their own tickets** ("you already reported this"); agents and admins see all. `GET` returns `404` for a ticket the caller can't see, and `[]` for a ticket the AI worker hasn't embedded yet.
 - Tickets are embedded by the AI worker (masked text, the KB's MiniLM model). `python -m app.workers.ai --embed-missing` embeds older open tickets (no LLM calls).
 - Suggestions only: tickets are never merged or closed automatically.
+### `POST /tickets/{ticket_id}/ai-suggestion/feedback`
+
+Thumbs up or down from an agent, with an optional comment. Each agent has one vote per suggestion; voting again changes it.
+
+<!-- example: FeedbackRequest -->
+```json
+{ "suggestion_id": 501, "rating": "down", "comment": "The fix is for Windows; this user is on a Mac." }
+```
+
+`200` returns the suggestion with the updated counts and the caller's own vote:
+
+<!-- example: AISuggestion -->
+```json
+{
+  "id": 501,
+  "ticket_id": 42,
+  "status": "ready",
+  "status_reason": null,
+  "classification": {
+    "category": "network",
+    "priority": "high",
+    "support_group": { "id": 1, "name": "Network Ops" },
+    "confidence": 0.91
+  },
+  "resolution": null,
+  "model": "gpt-5.4-mini",
+  "prompt_version": "classify_v2+rag_v1",
+  "created_at": "2026-11-12T18:04:11Z",
+  "decision": null,
+  "decided_by": null,
+  "decided_at": null,
+  "feedback": { "up": 3, "down": 1, "mine": "down" }
+}
+```
+
+| Response | When |
+|---|---|
+| `404` | The ticket doesn't exist |
+| `409 Conflict` | The suggestion isn't this ticket's, or it is `pending` or `failed` (nothing to rate) |
+| `422` | `rating` isn't `up` or `down`, or the `comment` is longer than 500 characters |
+
+- Any suggestion of the ticket can be rated, not only the latest, and with or without a decision.
+- Secrets in the comment (passwords, keys, card numbers) are masked before it is saved.
+- Every vote writes an `ai_suggestion.feedback` audit entry with the rating, the previous rating, the comment, `model` and `prompt_version`, so ratings can be compared per prompt version.
+- Employees can't rate or see feedback (`403`), like the rest of the AI panel.
 
 ### `POST /kb/suggest`
 

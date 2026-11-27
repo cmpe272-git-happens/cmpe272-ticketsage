@@ -1,4 +1,4 @@
-from app.models.ai import AISuggestionRecord, TicketEmbedding
+from app.models.ai import AISuggestionRecord, TicketEmbedding, AIFeedbackRecord
 from app.models.core import (
     AuditLog,
     SLAPolicy,
@@ -12,6 +12,7 @@ from app.models.kb import KBChunk, KBDocument
 from app.models.notification import Notification
 
 __all__ = [
+    "AIFeedbackRecord",
     "AISuggestionRecord",
     "TicketEmbedding",
     "AuditLog",
