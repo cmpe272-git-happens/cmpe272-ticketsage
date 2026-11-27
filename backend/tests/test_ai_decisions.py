@@ -18,7 +18,7 @@ from app.ai.schemas import AISuggestion, OverrideRequest, StatusReason
 from app.ai.suggestions import save_suggestion
 from app.db import Base, engine, get_db
 from app.main import app
-from app.models.ai import AISuggestionRecord
+from app.models.ai import AIFeedbackRecord, AISuggestionRecord
 from app.models.core import AuditLog, SLAPolicy, SupportGroup, Ticket, User
 from app.security import current_user
 from app.services.tickets import audit
@@ -26,7 +26,16 @@ from app.taxonomy import AISuggestionStatus, TicketCategory, TicketPriority
 from tests.test_ai_suggestions import answered, classified
 
 TABLES = [
-    t.__table__ for t in (SupportGroup, User, SLAPolicy, Ticket, AuditLog, AISuggestionRecord)
+    t.__table__
+    for t in (
+        SupportGroup,
+        User,
+        SLAPolicy,
+        Ticket,
+        AuditLog,
+        AISuggestionRecord,
+        AIFeedbackRecord,
+    )
 ]
 CREATED = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
 
