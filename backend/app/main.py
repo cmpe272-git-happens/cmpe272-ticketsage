@@ -8,7 +8,7 @@ import uuid
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import ai, audit, auth, health, kb, metrics, notifications, tickets
+from app.api import ai, audit, auth, health, kb, metrics, notifications, similar, tickets
 from app.config import get_settings
 from app.logging_config import configure_logging, request_id_var
 from app.metrics import HTTP_LATENCY, HTTP_REQUESTS
@@ -80,6 +80,7 @@ async def observe_request(request: Request, call_next):
 app.include_router(health.router)
 app.include_router(metrics.router)
 app.include_router(auth.router)
+app.include_router(similar.router)  # before tickets: /tickets/similar
 app.include_router(tickets.router)
 app.include_router(ai.router)
 app.include_router(kb.router)
