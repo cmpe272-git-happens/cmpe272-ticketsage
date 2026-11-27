@@ -31,11 +31,17 @@ The tests render the real pages and talk to the mock API through MSW (`frontend/
 The CI workflow (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`:
 
 - **Backend:** ruff, then pytest against Postgres 16 with pgvector
+- **Backend coverage:** pytest-cov publishes `coverage.xml` as the `backend-coverage` CI artifact.
 - **Frontend:** the four checks above
 
 ![CI run on main](ci-run-main.png)
 
 Latest run on `main`: [CI #61 for `de505a3`](https://github.com/cmpe272-git-happens/cmpe272-ticketsage/actions/runs/45537778285). **Success**: Backend (ruff + pytest) passed in 1m 38s and Frontend passed in 36s; the job summary shows "Test Files 10 passes, Test Results 44 passes".
+
+To reproduce the backend coverage report locally:
+
+      cd backend
+      pytest -ra --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml
 
 ## Playwright end-to-end tests
 
