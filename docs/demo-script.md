@@ -126,7 +126,7 @@ Session Manager tab.
    > Say: "This is the **resilience** demo: workers are decoupled by the queue, so one can be down without losing events. A message that fails three times goes to a **dead-letter queue** instead of blocking the others."
 4. GitHub tab: the latest green **CI** run (backend ruff + pytest against Postgres with pgvector; frontend lint, type check, Vitest and build), then the **Deploy** run after it. Say: "Every pull request runs this; nothing merges red. When CI passes on main, GitHub Actions deploys that commit to AWS on its own: no SSH keys, no stored AWS keys, just a role that trusts our main branch." (Only once the deploy is set up, infra/aws/README.md section 4; until then show CI only.)
 
-**Not built, so don't show:** Grafana and `/metrics` (#43, #47, #76). If they merge before Dec 1, add 30 seconds here for the Grafana dashboard. For observability today, mention `/api/health`, the logs (each AI call logs model, tokens and latency) and the audit log.
+**Not built, so don't show:** Grafana (#47, #76). If it merges before Dec 1, add 30 seconds here for the Grafana dashboard. For observability today, mention `/api/health`, the JSON logs (every request has an `X-Request-ID`; each AI call logs model, tokens and latency), the Prometheus metrics at `/metrics` (local only; on AWS they are not public) and the audit log.
 
 ## 7. Wrap-up (Thanzeel, 0:30)
 
@@ -167,5 +167,5 @@ These change what the script can show. Each is worked around above; fixing any o
 | No audit log page | Audit trail shown with `psql` (part 3) | #71 |
 | `ai_acceptance_rate` is always 0 in `GET /tickets/stats` | Don't point at that dashboard tile (part 5) | #67 |
 | SLA monitor has no scheduled runner | No live `SLAWarning` notifications; the SLA badges and the breach count (from the seed) still show | #42 follow-up |
-| No `/metrics` or Grafana | Observability is described, not shown | #43, #47, #76 |
+| No Grafana yet (`/metrics` and JSON logs exist, #43) | Observability is described, not shown on a dashboard | #47, #76 |
 | Notifications and requester show ids ("ticket #28", "Employee #10") instead of numbers and names | Cosmetic; read the ticket number from the banner | none |

@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     app_name: str = "TicketSage"
     app_env: str = "development"
     log_level: str = "info"
+    # json (one JSON object per line, see app/logging_config.py) or text.
+    log_format: str = "json"
     database_url: str = "postgresql+psycopg://ticketsage:ticketsage@localhost:5432/ticketsage"
     cors_origins: str = "http://localhost:5173"
     jwt_secret: str = "change-me"
@@ -59,6 +61,8 @@ class Settings(BaseSettings):
     # Notification worker: seconds each SQS long poll waits for messages (max 20).
     notification_wait_seconds: int = 20
     ai_worker_wait_seconds: int = 20
+    # Port a worker serves its Prometheus metrics on (app/metrics.py). 0 turns it off.
+    worker_metrics_port: int = 0
     # How often the AI worker looks for recent tickets with no suggestion (safety net).
     ai_worker_sweep_seconds: float = 60.0
 
