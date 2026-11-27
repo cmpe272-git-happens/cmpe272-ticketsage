@@ -31,6 +31,7 @@ from app.ai.llm.base import LLM, LLMError
 from app.ai.schemas import KBSource, Resolution, StatusReason
 from app.kb.embeddings import Embedder
 from app.kb.search import SearchResult, search_kb
+from app.metrics import LLM_CALLS, observe_llm_response
 from app.models.kb import KBDocument
 from app.pii import MaskedText, mask_pii
 from app.taxonomy import AISuggestionStatus, Role
@@ -221,9 +222,13 @@ def generate_answer(
         except LLMError as exc:
             # The SDK already retried network errors and rate limits; don't retry again.
             logger.warning("RAG answer failed: %s", exc)
+            LLM_CALLS.labels("rag", "error").inc()
             return _result(AISuggestionStatus.FAILED, StatusReason.LLM_ERROR, usage=usage)
         usage.add(
             response.model, response.input_tokens, response.output_tokens, response.latency_ms
+        )
+        observe_llm_response(
+            "rag", response.latency_ms, response.input_tokens, response.output_tokens
         )
 
         try:
@@ -232,6 +237,7 @@ def generate_answer(
             if unknown:
                 raise ValueError(f"cited {len(unknown)} source(s) it wasn't given")
         except (json.JSONDecodeError, ValidationError, ValueError) as exc:
+            LLM_CALLS.labels("rag", "invalid_output").inc()
             # Log only the error type; the answer may quote the ticket.
             logger.warning(
                 "Invalid RAG output (attempt %d of %d): %s",
@@ -241,6 +247,7 @@ def generate_answer(
             )
             continue
 
+        LLM_CALLS.labels("rag", "ok").inc()
         if not output.enough_info:
             result = _result(
                 AISuggestionStatus.NEEDS_REVIEW, StatusReason.NO_RELEVANT_SOURCES, usage=usage
