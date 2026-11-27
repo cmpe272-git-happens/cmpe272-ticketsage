@@ -62,6 +62,8 @@ class TicketResponse(BaseModel):
     created_at: datetime
     resolved_at: datetime | None
     closed_at: datetime | None
+    workflow_status: str
+    workflow_instance_id: str | None
 
 
 class CommentCreate(BaseModel):
@@ -101,3 +103,8 @@ class StatsResponse(BaseModel):
     by_priority: dict[str, int]
     sla_breaches: int
     ai_acceptance_rate: float
+
+
+class ApprovalRequest(BaseModel):
+    decision: str = Field(pattern="^(approve|reject)$")
+    note: str = Field(min_length=1, max_length=2000)

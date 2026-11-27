@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.suggestions import start_suggestion
 from app.api.schemas import (
+    ApprovalRequest,
     CommentCreate,
     CommentResponse,
     GroupResponse,
@@ -21,6 +22,7 @@ from app.events.publisher import PublishError, publish
 from app.models.core import SLAPolicy, SupportGroup, Ticket, TicketComment, User
 from app.security import current_user, require_roles
 from app.services.tickets import audit, can_change_status, change_status
+from app.workflows.camunda import CamundaUnavailable, complete_approval, start_approval
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
 
@@ -66,9 +68,39 @@ def create_ticket(
     # Saved with the ticket, so the agent's AI panel shows "AI is analysing" at once and
     # keeps polling until the AI worker (app.workers.ai) fills it in.
     start_suggestion(db, ticket.id)
+    if ticket.type == "request":
+        try:
+            ticket.workflow_instance_id = start_approval(ticket.id, ticket.number)
+            ticket.workflow_status = "awaiting_approval"
+        except CamundaUnavailable:
+            ticket.workflow_status = "fallback_pending"
+        audit(db, None, "workflow.started", ticket.id, {"status": ticket.workflow_status})
     db.commit()
     db.refresh(ticket)
     emit(EventType.TICKET_CREATED, ticket, user.id, {"title": ticket.title, "type": ticket.type})
+    return ticket
+
+
+@router.post("/{ticket_id}/approval", response_model=TicketResponse)
+def approve_ticket(
+    ticket_id: int,
+    request: ApprovalRequest,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(require_roles("admin"))],
+) -> Ticket:
+    ticket = db.get(Ticket, ticket_id)
+    if ticket is None or ticket.type != "request":
+        raise HTTPException(status_code=404, detail="Service request not found")
+    approved = request.decision == "approve"
+    if ticket.workflow_instance_id and ticket.workflow_status == "awaiting_approval":
+        try:
+            complete_approval(ticket.workflow_instance_id, approved, request.note)
+        except CamundaUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Camunda approval service unavailable") from exc
+    ticket.workflow_status = "approved" if approved else "rejected"
+    audit(db, user.id, "workflow.approved" if approved else "workflow.rejected", ticket.id, {"note": request.note})
+    db.commit()
+    db.refresh(ticket)
     return ticket
 
 
