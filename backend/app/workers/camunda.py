@@ -23,8 +23,8 @@ def fetch_and_lock() -> list[dict]:
         "maxTasks": 10,
         "usePriority": True,
         "topics": [
-            {"topicName": "fulfill_request", "lockDuration": 60000},
-            {"topicName": "close_request", "lockDuration": 60000},
+            {"topicName": "fulfill_request", "lockDuration": 60000, "variables": ["ticketId"]},
+            {"topicName": "close_request", "lockDuration": 60000, "variables": ["ticketId"]},
         ],
     }
     request = Request(
@@ -55,7 +55,8 @@ def complete(task_id: str, variables: dict | None = None) -> None:
 def process_once() -> int:
     tasks = fetch_and_lock()
     for task in tasks:
-        ticket_id = int(task["processVariables"]["ticketId"]["value"])
+        # The engine returns a locked task's variables under "variables".
+        ticket_id = int(task["variables"]["ticketId"]["value"])
         with SessionLocal.begin() as db:
             ticket = db.scalar(select(Ticket).where(Ticket.id == ticket_id))
             if ticket is not None:
