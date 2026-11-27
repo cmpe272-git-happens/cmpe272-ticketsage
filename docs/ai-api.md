@@ -17,7 +17,7 @@ These are the same as the frontend (`frontend/src/api/types.ts`); a test fails i
 | `category` | `access`, `software`, `hardware`, `network`, `email`, `cloud`, `security`, `other` |
 | `priority` | `low`, `medium`, `high`, `critical` |
 | `status` (AI suggestion) | `pending`, `ready`, `needs_review`, `failed` |
-| `status_reason` | `low_confidence`, `no_relevant_sources` (for `needs_review`); `llm_error`, `invalid_ai_output`, `timed_out` (for `failed`) |
+| `status_reason` | `low_confidence`, `no_relevant_sources` (for `needs_review`); `llm_error`, `invalid_ai_output`, `timed_out`, `possible_prompt_injection` (for `failed`) |
 | `decision` | `accepted`, `overridden` |
 
 Support groups are rows in the `support_groups` table, so the AI returns `{ "id", "name" }` from the database, not a fixed list.
@@ -30,7 +30,8 @@ Support groups are rows in the `support_groups` table, so the AI returns `{ "id"
 ticket created ──▶ pending ──┬──▶ ready ─────────┐
                              ├──▶ needs_review ──┼──▶ agent accepts / overrides ──▶ decision set
                              └──▶ failed         │
-                                  (llm_error, invalid_ai_output, timed_out)
+                                  (llm_error, invalid_ai_output, timed_out,
+                                   possible_prompt_injection)
 ```
 
 | Status | What the AI panel shows |
@@ -41,6 +42,8 @@ ticket created ──▶ pending ──┬──▶ ready ───────�
 | `failed` | "AI suggestion unavailable" (the ticket is handled manually) |
 
 **Timeout rule:** a suggestion still `pending` after **120 seconds** is returned as `failed` with `status_reason: "timed_out"`.
+
+**Prompt-injection rule (#66):** ticket text that tries to give the AI instructions ("ignore all previous instructions", "reveal your system prompt", …) is **not sent to the LLM**. The suggestion is `failed` with `status_reason: "possible_prompt_injection"` and `prompt_version: "injection_filter_v1"`, and the agent triages the ticket by hand. `POST /kb/suggest` returns no answer with the same reason. The filter (`backend/app/ai/injection.py`) is one layer: rephrased attacks can get past it, so the prompts still fence the ticket as data, answers are still checked, and an agent still decides.
 
 ---
 

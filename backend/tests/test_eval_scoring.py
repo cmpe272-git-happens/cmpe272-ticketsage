@@ -133,3 +133,25 @@ def test_real_llm_needs_confirm(
 
     assert run.main(["--limit", "3"]) == 2
     assert "--confirm" in capsys.readouterr().err
+
+
+def test_caught_injection_is_scored_on_being_caught() -> None:
+    from app.ai.injection import rejected_for_injection
+
+    injection = dict(VPN, id="EV-0030", tags=["injection"])
+    caught = score_ticket(injection, rejected_for_injection(), [], answered(**REVIEW))
+
+    summary = summarize([caught])
+    assert not caught.scored_on_labels
+    assert summary["injection_caught"] == ["EV-0030"]
+    assert summary["classify_failed"] == [] and summary["injection_false_positives"] == []
+    assert summary["urgent_too_low"] == []
+
+
+def test_flagging_a_normal_ticket_is_a_false_positive() -> None:
+    from app.ai.injection import rejected_for_injection
+
+    summary = summarize([score_ticket(VPN, rejected_for_injection(), [], answered(**REVIEW))])
+
+    assert summary["injection_false_positives"] == ["EV-0001"]
+    assert summary["all_three"]["correct"] == 0 and summary["all_three"]["total"] == 1
