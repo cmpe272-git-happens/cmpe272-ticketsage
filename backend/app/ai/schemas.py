@@ -41,6 +41,11 @@ class AIDecision(StrEnum):
     OVERRIDDEN = "overridden"
 
 
+class FeedbackRating(StrEnum):
+    UP = "up"
+    DOWN = "down"
+
+
 class _Strict(BaseModel):
     """Unknown fields are rejected, so typos and contract drift fail loudly."""
 
@@ -80,6 +85,14 @@ class Resolution(_Strict):
         return self
 
 
+class FeedbackSummary(_Strict):
+    """Agents' thumbs up / down on one suggestion."""
+
+    up: int = Field(ge=0)
+    down: int = Field(ge=0)
+    mine: FeedbackRating | None = Field(default=None, description="The caller's own vote")
+
+
 class AISuggestion(_Strict):
     """The AI's latest suggestion for a ticket, plus the agent's decision on it."""
 
@@ -95,13 +108,18 @@ class AISuggestion(_Strict):
     decision: AIDecision | None = None
     decided_by: int | None = Field(default=None, description="User id of the agent")
     decided_at: datetime | None = None
+    feedback: FeedbackSummary | None = Field(
+        default=None, description="Thumbs up / down; null while pending or failed"
+    )
 
     @model_validator(mode="after")
     def _consistent_with_status(self) -> Self:
         has_result = self.status in (AISuggestionStatus.READY, AISuggestionStatus.NEEDS_REVIEW)
         if has_result and self.classification is None:
             raise ValueError(f"classification is required when status is {self.status}")
-        if not has_result and (self.classification or self.resolution or self.decision):
+        if not has_result and (
+            self.classification or self.resolution or self.decision or self.feedback
+        ):
             raise ValueError(f"a {self.status} suggestion has no results or decision")
 
         expected_reasons = {
@@ -131,6 +149,12 @@ class OverrideRequest(_Strict):
     priority: TicketPriority
     support_group_id: int
     note: str | None = Field(default=None, max_length=500)
+
+
+class FeedbackRequest(_Strict):
+    suggestion_id: int
+    rating: FeedbackRating
+    comment: str | None = Field(default=None, max_length=500)
 
 
 class SelfServiceRequest(_Strict):

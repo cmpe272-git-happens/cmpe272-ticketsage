@@ -2,7 +2,7 @@
 
 How the frontend gets AI triage results, accepts or overrides them, and asks for self-service answers.
 
-- **Status:** `GET /tickets/{ticket_id}/ai-suggestion` (#45) and accept / override (#49) are live. Suggestions are created by the AI worker (#41). `POST /kb/suggest` is live.
+- **Status:** `GET /tickets/{ticket_id}/ai-suggestion` (#45) and accept / override (#49) are live. Suggestions are created by the AI worker (#41). `POST /kb/suggest` and thumbs up / down feedback (#73) are live.
 - **Source of truth in code:** `backend/app/ai/schemas.py` (Pydantic) and `backend/app/taxonomy.py` (shared values). A test checks that every example on this page is valid against those models.
 - **Owner:** Sukruti. Questions or changes: comment on #40.
 
@@ -51,6 +51,7 @@ ticket created ──▶ pending ──┬──▶ ready ───────�
 | `GET /tickets/{ticket_id}/ai-suggestion` | agent, admin | Latest AI suggestion for a ticket | AI panel (#44, #51) |
 | `POST /tickets/{ticket_id}/ai-suggestion/accept` | agent, admin | Apply the AI classification to the ticket | AI panel (#49, #51) |
 | `POST /tickets/{ticket_id}/ai-suggestion/override` | agent, admin | Apply the agent's own values instead | AI panel (#49, #51) |
+| `POST /tickets/{ticket_id}/ai-suggestion/feedback` | agent, admin | Thumbs up or down on a suggestion | AI panel (#73) |
 | `POST /kb/suggest` | any signed-in user | Self-service answer from **public** KB docs only | Submit form (#56) |
 
 All endpoints need the bearer token. Wrong role → `403`. Errors use FastAPI's format: `{ "detail": "..." }`, or a list for `422` validation errors.
@@ -62,6 +63,7 @@ All endpoints need the bearer token. Wrong role → `403`. Errors use FastAPI's 
 - `resolution.sources` lists only the documents the answer cites (checked against the documents the AI was given), best match first.
 - `resolution` is `null` when no KB document matched (`needs_review`, `no_relevant_sources`) or the answer step failed; the classification is still shown.
 - `prompt_version` names both prompts, e.g. `classify_v1+rag_v1`.
+- `feedback` is `{ "up", "down", "mine" }` for `ready` and `needs_review` suggestions (see below) and `null` otherwise. It's optional, so older clients can ignore it.
 
 Ready:
 
@@ -220,6 +222,52 @@ Every accept and override writes an audit-log entry (`ai_suggestion.accepted` / 
 - If the priority changes, the ticket's SLA due time is recalculated from when the ticket was created.
 - If the group changes, a `TicketAssigned` event is sent (same as `PATCH /tickets/{id}`).
 - The stale check reads the audit log: a `PATCH /tickets/{id}` that sent `category`, `priority` or `group_id`, or an earlier AI decision, after the suggestion was created.
+
+### `POST /tickets/{ticket_id}/ai-suggestion/feedback`
+
+Thumbs up or down from an agent, with an optional comment. Each agent has one vote per suggestion; voting again changes it.
+
+<!-- example: FeedbackRequest -->
+```json
+{ "suggestion_id": 501, "rating": "down", "comment": "The fix is for Windows; this user is on a Mac." }
+```
+
+`200` returns the suggestion with the updated counts and the caller's own vote:
+
+<!-- example: AISuggestion -->
+```json
+{
+  "id": 501,
+  "ticket_id": 42,
+  "status": "ready",
+  "status_reason": null,
+  "classification": {
+    "category": "network",
+    "priority": "high",
+    "support_group": { "id": 1, "name": "Network Ops" },
+    "confidence": 0.91
+  },
+  "resolution": null,
+  "model": "gpt-5.4-mini",
+  "prompt_version": "classify_v2+rag_v1",
+  "created_at": "2026-11-12T18:04:11Z",
+  "decision": null,
+  "decided_by": null,
+  "decided_at": null,
+  "feedback": { "up": 3, "down": 1, "mine": "down" }
+}
+```
+
+| Response | When |
+|---|---|
+| `404` | The ticket doesn't exist |
+| `409 Conflict` | The suggestion isn't this ticket's, or it is `pending` or `failed` (nothing to rate) |
+| `422` | `rating` isn't `up` or `down`, or the `comment` is longer than 500 characters |
+
+- Any suggestion of the ticket can be rated, not only the latest, and with or without a decision.
+- Secrets in the comment (passwords, keys, card numbers) are masked before it is saved.
+- Every vote writes an `ai_suggestion.feedback` audit entry with the rating, the previous rating, the comment, `model` and `prompt_version`, so ratings can be compared per prompt version.
+- Employees can't rate or see feedback (`403`), like the rest of the AI panel.
 
 ### `POST /kb/suggest`
 
