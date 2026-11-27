@@ -26,7 +26,9 @@ def _request(method: str, path: str, payload: Mapping | None = None) -> object:
     )
     try:
         with urlopen(request, timeout=5) as response:
-            return json.loads(response.read()) if response.readable() else {}
+            body = response.read()
+            # Completing a task answers 204 No Content.
+            return json.loads(body) if body else {}
     except (OSError, URLError, json.JSONDecodeError) as exc:
         raise CamundaUnavailable(str(exc)) from exc
 

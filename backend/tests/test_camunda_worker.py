@@ -31,12 +31,12 @@ def test_external_worker_fulfils_and_closes_requests(monkeypatch):
         {
             "id": "task-1",
             "topicName": "fulfill_request",
-            "processVariables": {"ticketId": {"value": 42}},
+            "variables": {"ticketId": {"value": 42}},
         },
         {
             "id": "task-2",
             "topicName": "close_request",
-            "processVariables": {"ticketId": {"value": 42}},
+            "variables": {"ticketId": {"value": 42}},
         },
     ]
     completed = []
