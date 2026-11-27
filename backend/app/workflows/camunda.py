@@ -36,7 +36,12 @@ def start_approval(ticket_id: int, ticket_number: str) -> str:
     result = _request(
         "POST",
         f"process-definition/key/{get_settings().camunda_process_key}/start",
-        {"variables": {"ticketId": {"value": ticket_id, "type": "Integer"}, "ticketNumber": {"value": ticket_number, "type": "String"}}},
+        {
+            "variables": {
+                "ticketId": {"value": ticket_id, "type": "Integer"},
+                "ticketNumber": {"value": ticket_number, "type": "String"},
+            }
+        },
     )
     if not isinstance(result, dict) or not result.get("id"):
         raise CamundaUnavailable("Camunda did not return a process instance id")
@@ -44,7 +49,9 @@ def start_approval(ticket_id: int, ticket_number: str) -> str:
 
 
 def approval_task(instance_id: str) -> dict | None:
-    tasks = _request("GET", f"task?processInstanceId={instance_id}&taskDefinitionKey=managerApproval")
+    tasks = _request(
+        "GET", f"task?processInstanceId={instance_id}&taskDefinitionKey=managerApproval"
+    )
     return tasks[0] if isinstance(tasks, list) and tasks else None
 
 
@@ -52,4 +59,13 @@ def complete_approval(instance_id: str, approved: bool, note: str) -> None:
     task = approval_task(instance_id)
     if task is None:
         raise CamundaUnavailable("No pending manager approval task exists")
-    _request("POST", f"task/{task['id']}/complete", {"variables": {"approved": {"value": approved, "type": "Boolean"}, "approvalNote": {"value": note, "type": "String"}}})
+    _request(
+        "POST",
+        f"task/{task['id']}/complete",
+        {
+            "variables": {
+                "approved": {"value": approved, "type": "Boolean"},
+                "approvalNote": {"value": note, "type": "String"},
+            }
+        },
+    )
