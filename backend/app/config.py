@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     jwt_secret: str = "change-me"
     jwt_expires_minutes: int = 60
+    camunda_url: str = "http://camunda:8080/engine-rest"
+    camunda_process_key: str = "ticketsageApproval"
+    camunda_worker_id: str = "ticketsage-worker"
 
     # Knowledge base / RAG
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"

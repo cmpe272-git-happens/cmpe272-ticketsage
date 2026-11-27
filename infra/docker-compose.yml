@@ -60,6 +60,20 @@ services:
       timeout: 5s
       retries: 20
 
+  camunda:
+    image: camunda/camunda-bpm-platform:run-7.20.0
+    ports:
+      - "${CAMUNDA_HOST_PORT:-8080}:8080"
+    environment:
+      TZ: America/Los_Angeles
+    volumes:
+      - ../workflows:/camunda/configuration/resources
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/engine-rest/engine"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
   backend:
     build: ../backend
     <<: *env-files
@@ -77,6 +91,8 @@ services:
       db:
         condition: service_healthy
       localstack:
+        condition: service_healthy
+      camunda:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -119,6 +135,21 @@ services:
     restart: unless-stopped
     # A triage takes a few seconds on top of the 20 s long poll.
     stop_grace_period: 40s
+
+  camunda-worker:
+    build: ../backend
+    <<: *env-files
+    command: python -m app.workers.camunda
+    environment:
+      CAMUNDA_URL: http://camunda:8080/engine-rest
+    volumes:
+      - ../backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      camunda:
+        condition: service_healthy
+    restart: unless-stopped
 
   frontend:
     build: ../frontend

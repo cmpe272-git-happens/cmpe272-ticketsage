@@ -39,12 +39,13 @@ Returns `200` with `{ "access_token": "...", "token_type": "bearer", "user": Use
 | `GET` | `/tickets/{id}/comments` | List comments oldest first. |
 | `GET` | `/tickets/groups` | List support groups. |
 | `GET` | `/tickets/queues/{group_id}` | Agent/admin queue for a support group. |
+| `POST` | `/tickets/{id}/approval` | Admin manager approves or rejects a service request with `{ "decision": "approve", "note": "..." }`; records workflow status and audit history. |
 | `GET` | `/audit` | Admin only. Audit log, newest first: `{ "items": [AuditEntry], "total": 132 }`. Filters: `ticket_number` (any case), `actor_id`, `actor_type` (`human`, or `system` for entries with no person: AI suggestions and SLA breaches), `limit` (1 to 200, default 50) and `offset`. |
 | `GET` | `/audit/actors` | Admin only. The people who appear in the audit log, by name, for the viewer's filter. |
 
 An `AuditEntry` has `id`, `created_at`, `action` (such as `ticket.status_changed` or `ai_suggestion.accepted`), `actor_id`, `actor_name` and `actor_role` (all `null` for the system), `entity_type`, `entity_id`, `ticket_number` and `details` (the JSON the action recorded, such as `{"from": "new", "to": "assigned"}`).
 
-Validation errors use FastAPI's `422` response. Missing or inaccessible tickets return `404`; invalid lifecycle transitions return `409`; insufficient role returns `403`.
+Validation errors use FastAPI's `422` response. Missing or inaccessible tickets return `404`; invalid lifecycle transitions return `409`; insufficient role returns `403`. Service requests use Camunda when available and fall back to the tracked in-app workflow status when Camunda is unavailable.
 
 ## Seed accounts
 
