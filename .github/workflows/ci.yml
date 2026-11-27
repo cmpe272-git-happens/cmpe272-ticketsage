@@ -71,7 +71,13 @@ jobs:
         run: ruff format --check .
 
       - name: Pytest
-        run: pytest -ra
+        run: pytest -ra --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml
+
+      - name: Upload backend coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage.xml
 
   frontend:
     name: Frontend (lint + typecheck + Vitest + build)
