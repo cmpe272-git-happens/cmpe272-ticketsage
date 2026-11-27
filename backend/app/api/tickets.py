@@ -20,6 +20,7 @@ from app.api.schemas import (
 from app.db import get_db
 from app.events import EventType
 from app.events.publisher import PublishError, publish
+from app.metrics import TICKETS_CREATED
 from app.models.core import SLAPolicy, SupportGroup, Ticket, TicketComment, User
 from app.security import current_user, require_roles
 from app.services.tickets import audit, can_change_status, change_status
@@ -79,6 +80,7 @@ def create_ticket(
         audit(db, None, "workflow.started", ticket.id, {"status": ticket.workflow_status})
     db.commit()
     db.refresh(ticket)
+    TICKETS_CREATED.labels(ticket.type).inc()
     emit(EventType.TICKET_CREATED, ticket, user.id, {"title": ticket.title, "type": ticket.type})
     return ticket
 

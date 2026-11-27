@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app.config import get_settings
 from app.db import SessionLocal
+from app.logging_config import configure_logging
 from app.models.core import Ticket
 from app.services.tickets import audit
 
@@ -88,7 +89,8 @@ def escalate_overdue_approvals(
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO)
+    settings = get_settings()
+    configure_logging(settings.log_level, settings.log_format)
     while True:
         try:
             count = process_once()

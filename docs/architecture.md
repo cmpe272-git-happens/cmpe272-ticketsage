@@ -165,7 +165,8 @@ When CI passes on `main`, the **Deploy** workflow (`.github/workflows/deploy.yml
 | Signal | What exists | Where |
 |---|---|---|
 | Health check | `GET /health` returns `{"status": "ok", "database": "ok"}` or `503` with `"degraded"` when the database is unreachable. Docker Compose health checks gate service start-up on it (backend, db, LocalStack, frontend) | `backend/app/api/health.py`, `infra/docker-compose.yml` |
-| Logs | Each service logs to stdout with timestamp, level and logger name (`docker compose logs -f <service>`). The worker logs every handled event and how many notifications it wrote; AI calls log the result, model, token counts and latency, never the ticket text | `backend/app/workers/`, `backend/app/ai/` |
+| Metrics | `GET /metrics` on the API serves Prometheus metrics: requests by method, route template and status, request latency, tickets created, events published or failed, LLM calls by task and outcome, LLM latency and tokens. The AI and notification workers serve the LLM and message counters on their own port (`WORKER_METRICS_PORT`, 9101 and 9102 in Compose). Labels never hold ids or text. On AWS, Caddy hides `/api/metrics` from the internet; Prometheus scrapes inside Docker | `backend/app/metrics.py`, `backend/app/api/metrics.py` |
+| Logs | Every service, uvicorn included, logs to stdout as one JSON object per line (`ts`, `level`, `logger`, `message`, plus fields such as `route`, `status`, `duration_ms`). Each API request gets an `X-Request-ID` (kept from the caller if it is safe, otherwise generated), returned in the response and added to every log line of that request. `LOG_FORMAT=text` switches to plain lines. The worker logs every handled event and how many notifications it wrote; AI calls log the result, model, token counts and latency, never the ticket text | `backend/app/logging_config.py`, `backend/app/main.py`, `backend/app/workers/`, `backend/app/ai/` |
 | Audit trail | Every ticket creation, assignment, status change and comment writes an `audit_log` row with actor, action and details, so any decision can be traced to a person (or to the system for SLA events) | `backend/app/services/tickets.py` |
 | SLA events | The SLA monitor turns due dates into `SLAWarning` and `SLABreached` events and flags; the admin dashboard counts breaches | `backend/app/workers/sla_monitor.py`, `GET /tickets/stats` |
 | Queue health | The DLQ isolates messages that keep failing; its depth is the main signal that a consumer is broken | SQS console or `awslocal sqs get-queue-attributes` |
@@ -173,7 +174,9 @@ When CI passes on `main`, the **Deploy** workflow (`.github/workflows/deploy.yml
 
 Resilience behaviour that can be shown live: stop the notification worker, create tickets (the API keeps working and events wait in SQS), restart it, and it catches up; a message that fails 3 times lands in the DLQ instead of blocking the queue. Services use `restart: unless-stopped` on AWS.
 
-**Not built yet:** a Prometheus `/metrics` endpoint and JSON-structured logs with a request id (#43), Prometheus + Grafana dashboards (#47, #76), and a scheduled runner for the SLA monitor (today `monitor_slas()` is called on demand).
+Follow a request through the logs: `docker compose -f infra/docker-compose.yml logs backend | grep <request id>`. Read the metrics with `curl localhost:8000/metrics | grep ticketsage_`.
+
+**Not built yet:** Prometheus + Grafana dashboards (#47, #76), and a scheduled runner for the SLA monitor (today `monitor_slas()` is called on demand).
 
 ---
 

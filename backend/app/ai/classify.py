@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from app.ai.llm.base import LLM, LLMError
 from app.ai.schemas import StatusReason
+from app.metrics import LLM_CALLS, observe_llm_response
 from app.pii import MaskedText
 from app.taxonomy import (
     SUPPORT_GROUPS,
@@ -142,6 +143,7 @@ def classify(ticket: MaskedText, llm: LLM) -> ClassifyResult:
         except LLMError as exc:
             # The SDK already retried network errors and rate limits; don't retry again.
             logger.warning("Classification failed: %s", exc)
+            LLM_CALLS.labels("classify", "error").inc()
             return _result(
                 AISuggestionStatus.FAILED,
                 StatusReason.LLM_ERROR,
@@ -156,10 +158,14 @@ def classify(ticket: MaskedText, llm: LLM) -> ClassifyResult:
         input_tokens += response.input_tokens
         output_tokens += response.output_tokens
         latency_ms += response.latency_ms
+        observe_llm_response(
+            "classify", response.latency_ms, response.input_tokens, response.output_tokens
+        )
 
         try:
             output = ClassifierOutput.model_validate(json.loads(response.text))
         except (json.JSONDecodeError, ValidationError) as exc:
+            LLM_CALLS.labels("classify", "invalid_output").inc()
             # Log only the error type; the answer may quote the ticket.
             logger.warning(
                 "Invalid classifier output (attempt %d of %d): %s",
@@ -169,6 +175,7 @@ def classify(ticket: MaskedText, llm: LLM) -> ClassifyResult:
             )
             continue
 
+        LLM_CALLS.labels("classify", "ok").inc()
         low = output.confidence < CONFIDENCE_THRESHOLD
         result = _result(
             AISuggestionStatus.NEEDS_REVIEW if low else AISuggestionStatus.READY,
