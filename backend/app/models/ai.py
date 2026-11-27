@@ -16,6 +16,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -101,3 +102,25 @@ class TicketEmbedding(Base):
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))
     embedding_model: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+class AIFeedbackRecord(Base):
+    """An agent's thumbs up / down on a suggestion. One per agent; voting again replaces it."""
+
+    __tablename__ = "ai_feedback"
+    __table_args__ = (
+        CheckConstraint("rating IN ('up', 'down')", name="ck_ai_feedback_rating"),
+        UniqueConstraint("suggestion_id", "user_id", name="uq_ai_feedback_suggestion_user"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    suggestion_id: Mapped[int] = mapped_column(
+        ForeignKey("ai_suggestions.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    rating: Mapped[str] = mapped_column(String(10))
+    # Secrets are masked before saving (app.pii.mask_secrets).
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
