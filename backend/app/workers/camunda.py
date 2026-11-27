@@ -18,8 +18,21 @@ logger = logging.getLogger(__name__)
 
 def fetch_and_lock() -> list[dict]:
     settings = get_settings()
-    payload = {"workerId": settings.camunda_worker_id, "maxTasks": 10, "usePriority": True, "topics": [{"topicName": "fulfill_request", "lockDuration": 60000}, {"topicName": "close_request", "lockDuration": 60000}]}
-    request = Request(f"{settings.camunda_url.rstrip('/')}/external-task/fetchAndLock", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    payload = {
+        "workerId": settings.camunda_worker_id,
+        "maxTasks": 10,
+        "usePriority": True,
+        "topics": [
+            {"topicName": "fulfill_request", "lockDuration": 60000},
+            {"topicName": "close_request", "lockDuration": 60000},
+        ],
+    }
+    request = Request(
+        f"{settings.camunda_url.rstrip('/')}/external-task/fetchAndLock",
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
     with urlopen(request, timeout=30) as response:
         return json.loads(response.read())
 
@@ -29,7 +42,12 @@ def complete(task_id: str, variables: dict | None = None) -> None:
     payload = {"workerId": settings.camunda_worker_id}
     if variables:
         payload["variables"] = variables
-    request = Request(f"{settings.camunda_url.rstrip('/')}/external-task/{task_id}/complete", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    request = Request(
+        f"{settings.camunda_url.rstrip('/')}/external-task/{task_id}/complete",
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
     with urlopen(request, timeout=10):
         return
 
@@ -47,7 +65,9 @@ def process_once() -> int:
     return len(tasks)
 
 
-def escalate_overdue_approvals(db, now: datetime | None = None, timeout: timedelta = timedelta(hours=24)) -> int:
+def escalate_overdue_approvals(
+    db, now: datetime | None = None, timeout: timedelta = timedelta(hours=24)
+) -> int:
     """Move unattended approvals to the escalated state after the configured timeout."""
     current = now or datetime.now(UTC)
     count = 0
