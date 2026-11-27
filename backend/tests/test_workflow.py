@@ -7,15 +7,8 @@ from app.api.schemas import ApprovalRequest
 
 
 def test_approval_request_accepts_only_approve_or_reject():
-    assert (
-        ApprovalRequest(decision="approve", note="Manager approved access").decision == "approve"
-    )
-    assert (
-        ApprovalRequest(
-            decision="reject", note="Missing business justification"
-        ).decision
-        == "reject"
-    )
+    assert ApprovalRequest(decision="approve", note="Manager approved access").decision == "approve"
+    assert ApprovalRequest(decision="reject", note="Missing business justification").decision == "reject"
     with pytest.raises(ValidationError):
         ApprovalRequest(decision="pending", note="not a decision")
 
