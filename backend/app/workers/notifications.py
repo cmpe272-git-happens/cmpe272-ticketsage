@@ -30,6 +30,8 @@ from app.config import get_settings
 from app.db import Base, SessionLocal
 from app.events.publisher import make_sqs_client
 from app.events.schemas import EVENT_SCHEMA_VERSION, EventType, TicketEvent
+from app.logging_config import configure_logging
+from app.metrics import WORKER_MESSAGES, start_worker_metrics_server
 from app.models.notification import Notification
 
 logger = logging.getLogger(__name__)
@@ -194,7 +196,12 @@ class NotificationWorker:
         if self._visibility_timeout is not None:
             request["VisibilityTimeout"] = self._visibility_timeout
         messages = self._sqs.receive_message(**request).get("Messages", [])
-        return sum(self.handle_message(message) for message in messages)
+        handled = 0
+        for message in messages:
+            ok = self.handle_message(message)
+            WORKER_MESSAGES.labels("notifications", "handled" if ok else "failed").inc()
+            handled += ok
+        return handled
 
     def handle_message(self, message: dict[str, Any]) -> bool:
         """Write the notifications for one SQS message, then delete it.
@@ -308,10 +315,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     settings = get_settings()
-    logging.basicConfig(
-        level=settings.log_level.upper(),
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+    configure_logging(settings.log_level, settings.log_format)
     if args.create_tables:
         with SessionLocal() as session:
             create_notification_tables(session.connection())
@@ -326,6 +330,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         worker.poll_once()
         return 0
 
+    if start_worker_metrics_server(settings.worker_metrics_port):
+        logger.info("Serving metrics on port %d", settings.worker_metrics_port)
     stop = threading.Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, lambda *_: stop.set())

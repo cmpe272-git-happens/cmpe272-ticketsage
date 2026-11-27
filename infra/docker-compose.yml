@@ -109,6 +109,9 @@ services:
     build: ../backend
     <<: *env-files
     command: python -m app.workers.notifications --create-tables
+    environment:
+      # Prometheus metrics for this worker (app/metrics.py), inside the Docker network.
+      WORKER_METRICS_PORT: "9102"
     volumes:
       - ../backend:/app
     depends_on:
@@ -128,6 +131,8 @@ services:
     build: ../backend
     <<: *env-files
     command: python -m app.workers.ai
+    environment:
+      WORKER_METRICS_PORT: "9101"
     volumes:
       - ../backend:/app
     depends_on:
