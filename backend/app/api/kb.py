@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.ai.classify import build_ticket_text
+from app.ai.injection import check_injection
 from app.ai.llm.base import LLM
 from app.ai.rag import SELF_SERVICE_PROMPT_VERSION, suggest_resolution
 from app.ai.schemas import SelfServiceAnswer, SelfServiceRequest, StatusReason
@@ -101,6 +102,16 @@ def suggest(
             status_code=429,
             detail="Too many suggestions requested; try again shortly",
             headers={"Retry-After": str(max(1, round(wait)))},
+        )
+
+    injection = check_injection(request.text)
+    if injection.flagged:
+        # Never sent to the LLM (#66); the employee can still submit the ticket.
+        logger.warning(
+            "Self-service text looks like a prompt injection (%s)", ", ".join(injection.patterns)
+        )
+        return SelfServiceAnswer(
+            answer=None, sources=[], status_reason=StatusReason.POSSIBLE_PROMPT_INJECTION
         )
 
     text = mask_pii(

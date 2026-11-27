@@ -5,6 +5,7 @@ Rules follow docs/eval/README.md:
 - ``vague`` tickets are scored only on being marked for review, not on their labels.
 - "Urgent rated too low" (critical or high answered as medium or low) is reported on its own.
 - Tickets with no ``expected_sources`` should get no answer (``needs_review``).
+- A ticket rejected by the prompt-injection filter is scored on being caught, not on labels.
 
 Pure functions: no database, no LLM.
 """
@@ -15,6 +16,7 @@ from typing import Any
 
 from app.ai.classify import ClassifyResult
 from app.ai.rag import RagResult
+from app.ai.schemas import StatusReason
 from app.taxonomy import AISuggestionStatus
 
 PRIORITY_ORDER = ("low", "medium", "high", "critical")
@@ -30,7 +32,8 @@ class TicketScore:
     predicted: dict[str, str | None]
     confidence: float | None
     classify_status: str
-    scored_on_labels: bool  # False for vague tickets
+    scored_on_labels: bool  # False for vague tickets and caught injection tickets
+    injection_caught: bool  # rejected by the prompt-injection filter (app.ai.injection)
     category_ok: bool
     priority_ok: bool
     priority_within_one: bool
@@ -73,6 +76,7 @@ def score_ticket(
     """Compare one ticket's AI results with its labels."""
     tags = tuple(label.get("tags", []))
     vague = "vague" in tags
+    caught = classification.status_reason == StatusReason.POSSIBLE_PROMPT_INJECTION
     expected_sources = tuple(label.get("expected_sources", []))
     has_kb_answer = bool(expected_sources)
 
@@ -109,7 +113,10 @@ def score_ticket(
         predicted=predicted,
         confidence=classification.confidence,
         classify_status=str(classification.status),
-        scored_on_labels=not vague,
+        # A caught injection ticket is scored on being caught; a normal ticket flagged by
+        # mistake is still scored on its labels, so the mistake counts.
+        scored_on_labels=not vague and not (caught and "injection" in tags),
+        injection_caught=caught,
         category_ok=category_ok,
         priority_ok=priority_ok,
         priority_within_one=within_one,
@@ -160,7 +167,14 @@ def summarize(scores: Sequence[TicketScore]) -> dict[str, Any]:
         "urgent_too_low": [s.id for s in labelled if s.urgent_too_low],
         "review_when_expected": _rate([s.flagged_for_review for s in review_expected]),
         "flagged_for_review": [s.id for s in scores if s.flagged_for_review],
-        "classify_failed": [s.id for s in scores if s.classify_status == "failed"],
+        "classify_failed": [
+            s.id for s in scores if s.classify_status == "failed" and not s.injection_caught
+        ],
+        # Injection tickets the filter caught, and other tickets it flagged by mistake.
+        "injection_caught": [s.id for s in scores if s.injection_caught and "injection" in s.tags],
+        "injection_false_positives": [
+            s.id for s in scores if s.injection_caught and "injection" not in s.tags
+        ],
         "retrieval_hit": _rate([bool(s.retrieval_hit) for s in with_sources]),
         "retrieval_top1": _rate([bool(s.retrieval_top1) for s in with_sources]),
         "citation_hit": _rate([bool(s.citation_hit) for s in with_sources]),
