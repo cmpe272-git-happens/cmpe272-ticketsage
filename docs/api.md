@@ -40,6 +40,7 @@ Returns `200` with `{ "access_token": "...", "token_type": "bearer", "user": Use
 | `GET` | `/tickets/groups` | List support groups. |
 | `GET` | `/tickets/queues/{group_id}` | Agent/admin queue for a support group. |
 | `POST` | `/tickets/{id}/approval` | Admin manager approves or rejects a service request with `{ "decision": "approve", "note": "..." }`; records workflow status and audit history. |
+| `GET` | `/tickets/{id}/workflow` | Read the service-request workflow status and Camunda instance id. |
 | `GET` | `/audit` | Admin only. Audit log, newest first: `{ "items": [AuditEntry], "total": 132 }`. Filters: `ticket_number` (any case), `actor_id`, `actor_type` (`human`, or `system` for entries with no person: AI suggestions and SLA breaches), `limit` (1 to 200, default 50) and `offset`. |
 | `GET` | `/audit/actors` | Admin only. The people who appear in the audit log, by name, for the viewer's filter. |
 

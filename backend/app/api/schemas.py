@@ -108,3 +108,10 @@ class StatsResponse(BaseModel):
 class ApprovalRequest(BaseModel):
     decision: str = Field(pattern="^(approve|reject)$")
     note: str = Field(min_length=1, max_length=2000)
+
+
+class WorkflowStatusResponse(BaseModel):
+    ticket_id: int
+    status: str
+    instance_id: str | None
+    started_at: datetime | None

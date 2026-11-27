@@ -3,6 +3,7 @@
 import json
 import logging
 import time
+from datetime import UTC, datetime, timedelta
 from urllib.request import Request, urlopen
 
 from sqlalchemy import select
@@ -10,6 +11,7 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models.core import Ticket
+from app.services.tickets import audit
 
 logger = logging.getLogger(__name__)
 
@@ -63,11 +65,34 @@ def process_once() -> int:
     return len(tasks)
 
 
+def escalate_overdue_approvals(
+    db, now: datetime | None = None, timeout: timedelta = timedelta(hours=24)
+) -> int:
+    """Move unattended approvals to the escalated state after the configured timeout."""
+    current = now or datetime.now(UTC)
+    count = 0
+    for ticket in db.scalars(select(Ticket).where(Ticket.workflow_status == "awaiting_approval")):
+        started = ticket.workflow_started_at
+        if started is None:
+            continue
+        if started.tzinfo is None:
+            started = started.replace(tzinfo=UTC)
+        if current - started >= timeout:
+            ticket.workflow_status = "escalated"
+            ticket.status = "escalated"
+            audit(db, None, "workflow.escalated", ticket.id, {"reason": "approval_timeout"})
+            count += 1
+    db.commit()
+    return count
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
     while True:
         try:
             count = process_once()
+            with SessionLocal() as db:
+                escalate_overdue_approvals(db)
             if count == 0:
                 time.sleep(2)
         except Exception:

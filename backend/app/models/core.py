@@ -65,6 +65,9 @@ class Ticket(Base):
         String(30), default="not_required", server_default="not_required"
     )
     workflow_instance_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    workflow_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class TicketComment(Base):
