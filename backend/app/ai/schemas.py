@@ -28,11 +28,18 @@ class StatusReason(StrEnum):
     LLM_ERROR = "llm_error"
     INVALID_AI_OUTPUT = "invalid_ai_output"
     TIMED_OUT = "timed_out"
+    # The text tried to give the AI instructions, so it wasn't sent to the LLM (#66).
+    POSSIBLE_PROMPT_INJECTION = "possible_prompt_injection"
 
 
 REVIEW_REASONS = frozenset({StatusReason.LOW_CONFIDENCE, StatusReason.NO_RELEVANT_SOURCES})
 FAILURE_REASONS = frozenset(
-    {StatusReason.LLM_ERROR, StatusReason.INVALID_AI_OUTPUT, StatusReason.TIMED_OUT}
+    {
+        StatusReason.LLM_ERROR,
+        StatusReason.INVALID_AI_OUTPUT,
+        StatusReason.TIMED_OUT,
+        StatusReason.POSSIBLE_PROMPT_INJECTION,
+    }
 )
 
 
