@@ -98,7 +98,13 @@ def approve_ticket(
         except CamundaUnavailable as exc:
             raise HTTPException(status_code=503, detail="Camunda approval service unavailable") from exc
     ticket.workflow_status = "approved" if approved else "rejected"
-    audit(db, user.id, "workflow.approved" if approved else "workflow.rejected", ticket.id, {"note": request.note})
+    audit(
+        db,
+        user.id,
+        "workflow.approved" if approved else "workflow.rejected",
+        ticket.id,
+        {"note": request.note},
+    )
     db.commit()
     db.refresh(ticket)
     return ticket
