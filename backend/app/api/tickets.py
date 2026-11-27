@@ -69,6 +69,7 @@ def create_ticket(
     # keeps polling until the AI worker (app.workers.ai) fills it in.
     start_suggestion(db, ticket.id)
     if ticket.type == "request":
+        ticket.workflow_started_at = datetime.now(UTC)
         try:
             ticket.workflow_instance_id = start_approval(ticket.id, ticket.number)
             ticket.workflow_status = "awaiting_approval"
