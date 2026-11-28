@@ -58,6 +58,7 @@ from app.metrics import WORKER_MESSAGES, start_worker_metrics_server
 from app.models.ai import AISuggestionRecord
 from app.models.core import Ticket, User
 from app.pii import MaskedText, mask_pii
+from app.services.sla import set_triage_due
 from app.services.tickets import audit
 from app.taxonomy import AISuggestionStatus, Role
 
@@ -220,6 +221,10 @@ class AIWorker:
                     session, text, self._embedder, self._rag_llm, role=Role.AGENT
                 )
             save_suggestion(session, ticket_id, classification, resolution, record=record)
+            # The triage deadline follows the AI's suggested priority (#188); the ticket's
+            # own priority is still only set by an agent.
+            if record.priority:
+                set_triage_due(session, ticket, record.priority)
             audit(
                 session,
                 None,  # done by the system, not a person

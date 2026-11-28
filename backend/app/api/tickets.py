@@ -15,14 +15,17 @@ from app.api.schemas import (
     TicketCreate,
     TicketResponse,
     TicketUpdate,
+    TriageHint,
     WorkflowStatusResponse,
 )
 from app.db import get_db
 from app.events import EventType
 from app.events.publisher import PublishError, publish
 from app.metrics import TICKETS_CREATED
+from app.models.ai import AISuggestionRecord, SelfServiceEvent
 from app.models.core import SLAPolicy, SupportGroup, Ticket, TicketComment, User
 from app.security import current_user, require_roles
+from app.services.sla import is_triaged, set_resolution_due, set_triage_due
 from app.services.tickets import audit, can_change_status, change_status
 from app.workflows.camunda import CamundaUnavailable, complete_approval, start_approval
 
@@ -66,6 +69,8 @@ def create_ticket(
     db.add(ticket)
     db.flush()
     ticket.number = f"{'INC' if ticket.type == 'incident' else 'REQ'}-{1000 + ticket.id}"
+    # Triage target from creation (#188): the default priority until the AI suggests one.
+    set_triage_due(db, ticket)
     audit(db, user.id, "ticket.created", ticket.id, {"number": ticket.number})
     # Saved with the ticket, so the agent's AI panel shows "AI is analysing" at once and
     # keeps polling until the AI worker (app.workers.ai) fills it in.
@@ -182,12 +187,81 @@ def stats(
         db.scalar(select(func.count()).select_from(Ticket).where(Ticket.sla_breached.is_(True)))
         or 0
     )
+    # Agents' decisions on AI suggestions (#185). Only decided suggestions count: pending,
+    # failed and not yet decided ones are left out.
+    decisions = dict(
+        db.execute(
+            select(AISuggestionRecord.decision, func.count())
+            .where(AISuggestionRecord.decision.is_not(None))
+            .group_by(AISuggestionRecord.decision)
+        ).all()
+    )
+    accepted = decisions.get("accepted", 0)
+    decided = accepted + decisions.get("overridden", 0)
+    # Self-service (#186): answers shown on the New ticket form, and "That fixed it" clicks.
+    self_service = dict(
+        db.execute(
+            select(SelfServiceEvent.kind, func.count()).group_by(SelfServiceEvent.kind)
+        ).all()
+    )
+    shown = self_service.get("shown", 0)
+    solved = self_service.get("solved", 0)
     return StatsResponse(
         by_status={str(key): count for key, count in status_rows},
         by_priority={str(key): count for key, count in priority_rows},
         sla_breaches=breached,
-        ai_acceptance_rate=0.0,
+        ai_acceptance_rate=accepted / decided if decided else 0.0,
+        ai_decisions=decided,
+        self_service_shown=shown,
+        self_service_solved=solved,
+        deflection_rate=min(1.0, solved / shown) if shown else 0.0,
     )
+
+
+@router.get("/triage-hints", response_model=list[TriageHint])
+def triage_hints(
+    db: Annotated[Session, Depends(get_db)],
+    _: Annotated[User, Depends(require_roles("agent", "admin"))],
+) -> list[TriageHint]:
+    """Open tickets nobody has triaged yet: triage due time and the AI's suggestion (#188).
+
+    A suggestion only: the ticket's own priority, category and group stay unset until an
+    agent accepts, overrides or triages it.
+    """
+    tickets = [
+        t
+        for t in db.scalars(
+            select(Ticket).where(Ticket.status == "new", Ticket.assignee_id.is_(None))
+        )
+        if not is_triaged(t)
+    ]
+    if not tickets:
+        return []
+    # The latest finished suggestion per ticket.
+    latest: dict[int, AISuggestionRecord] = {}
+    for record in db.scalars(
+        select(AISuggestionRecord)
+        .where(
+            AISuggestionRecord.ticket_id.in_([t.id for t in tickets]),
+            AISuggestionRecord.status.in_(("ready", "needs_review")),
+        )
+        .order_by(AISuggestionRecord.created_at, AISuggestionRecord.id)
+    ):
+        latest[record.ticket_id] = record
+    hints = []
+    for ticket in tickets:
+        record = latest.get(ticket.id)
+        hints.append(
+            TriageHint(
+                ticket_id=ticket.id,
+                triage_due_at=ticket.triage_due_at,
+                triage_breached=ticket.triage_breached,
+                ai_category=record.category if record else None,
+                ai_priority=record.priority if record else None,
+                ai_support_group_id=record.support_group_id if record else None,
+            )
+        )
+    return sorted(hints, key=lambda h: (h.triage_due_at is None, h.triage_due_at or 0))
 
 
 @router.get("/{ticket_id}", response_model=TicketResponse)
@@ -235,6 +309,10 @@ def update_ticket(
         )
     for field, value in changes.items():
         setattr(ticket, field, value)
+    if changes.get("priority") is not None:
+        # "Save triage": the resolution target counts from creation, like Accept and
+        # Override (#188), so time waiting in the queue counts.
+        set_resolution_due(db, ticket)
     audit(
         db,
         user.id,

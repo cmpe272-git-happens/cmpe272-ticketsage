@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
+import { recordSolved } from '../api/kb'
 import { createTicket, ticketKeys } from '../api/tickets'
 import type { Ticket, TicketCategory, TicketCreate, TicketPriority, TicketType } from '../api/types'
 import { useAuth } from '../auth/useAuth'
@@ -164,7 +165,11 @@ export function NewTicketPage() {
 
         <SelfServiceSuggestion
           text={suggestText}
-          onSolved={() => navigate('/tickets', { state: { selfServed: true } })}
+          onSolved={(docIds) => {
+            // Counted for the deflection rate (#186). Never blocks or shows an error.
+            recordSolved(docIds).catch(() => undefined)
+            navigate('/tickets', { state: { selfServed: true } })
+          }}
         />
 
         <div className="grid gap-4 sm:grid-cols-2">

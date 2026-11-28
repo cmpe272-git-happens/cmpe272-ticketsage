@@ -47,9 +47,11 @@ function errorMessage(body: unknown, fallback: string): string {
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   body?: unknown
+  /** Aborts the request; it then fails like a network error. */
+  signal?: AbortSignal
 }
 
-export async function apiRequest<T>(path: string, { method = 'GET', body }: RequestOptions = {}) {
+export async function apiRequest<T>(path: string, { method = 'GET', body, signal }: RequestOptions = {}) {
   const token = getToken()
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -61,6 +63,7 @@ export async function apiRequest<T>(path: string, { method = 'GET', body }: Requ
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     })
   } catch {
     throw new ApiError(0, 'Could not reach the TicketSage server. Check your connection.')

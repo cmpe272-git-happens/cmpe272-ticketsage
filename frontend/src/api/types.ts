@@ -57,6 +57,10 @@ export interface Ticket {
   status: TicketStatus
   requester_id: number
   assignee_id: number | null
+  /** People's names (#187); the UI falls back to "#id" if one is missing. */
+  requester_name?: string | null
+  /** null when unassigned. */
+  assignee_name?: string | null
   group_id: number | null
   sla_due_at: string | null
   created_at: string
@@ -117,6 +121,7 @@ export interface Comment {
   id: number
   ticket_id: number
   author_id: number
+  author_name?: string | null
   body: string
   /** Internal notes are for support staff only. */
   is_internal: boolean
@@ -138,13 +143,36 @@ export interface Notification {
   created_at: string
 }
 
+/**
+ * GET /tickets/triage-hints (agents and admins, #188): for each open ticket nobody has
+ * triaged yet, its triage due time and what the AI suggests. Only a suggestion: the ticket's
+ * own priority, category and group stay unset until an agent decides. Never shown to employees.
+ */
+export interface TriageHint {
+  ticket_id: number
+  triage_due_at: string | null
+  triage_breached: boolean
+  /** null while the AI is pending, or if it failed. */
+  ai_category: TicketCategory | null
+  ai_priority: TicketPriority | null
+  ai_support_group_id: number | null
+}
+
 /** GET /tickets/stats (admin only). */
 export interface TicketStats {
   by_status: Partial<Record<TicketStatus, number>>
   by_priority: Partial<Record<TicketPriority, number>>
   sla_breaches: number
-  /** 0 to 1 */
+  /** accepted / (accepted + overridden), 0 to 1; 0 when nothing has been decided. */
   ai_acceptance_rate: number
+  /** AI suggestions accepted or overridden so far (the rate's denominator). */
+  ai_decisions: number
+  /** Self-service answers shown on the New ticket form (#186). */
+  self_service_shown: number
+  /** "That fixed it" clicks: problems solved without a ticket. */
+  self_service_solved: number
+  /** solved / shown, 0 to 1; 0 when nothing was shown. */
+  deflection_rate: number
 }
 
 // Audit log (admin only): backend/app/api/audit.py

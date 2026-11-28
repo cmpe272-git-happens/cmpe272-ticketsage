@@ -20,10 +20,13 @@ Returns `200` with `{ "access_token": "...", "token_type": "bearer", "user": Use
   "title": "VPN is unavailable", "description": "VPN fails after login",
   "category": "network", "priority": "high", "status": "new",
   "requester_id": 1, "assignee_id": null, "group_id": null,
+  "requester_name": "Elena Rossi", "assignee_name": null,
   "sla_due_at": "2026-11-19T20:00:00Z", "created_at": "2026-11-19T18:00:00Z",
   "resolved_at": null, "closed_at": null
 }
 ```
+
+`requester_name` and `assignee_name` are the people's names (`assignee_name` is `null` when unassigned), so the UI can show "Elena Rossi" instead of "#12"; the id fields stay. Comments likewise have `author_id` and `author_name`. Names are never sent to the LLM (the AI masks the requester's name first).
 
 `type` is `incident` or `request`; category is `access`, `software`, `hardware`, `network`, `email`, `cloud`, `security` or `other`; priority is `low`, `medium`, `high` or `critical`; status is `new`, `assigned`, `in_progress`, `resolved`, `closed` or `escalated`.
 
@@ -41,10 +44,27 @@ Returns `200` with `{ "access_token": "...", "token_type": "bearer", "user": Use
 | `GET` | `/tickets/queues/{group_id}` | Agent/admin queue for a support group. |
 | `POST` | `/tickets/{id}/approval` | Admin manager approves or rejects a service request with `{ "decision": "approve", "note": "..." }`; records workflow status and audit history. |
 | `GET` | `/tickets/{id}/workflow` | Read the service-request workflow status and Camunda instance id. |
+| `GET` | `/tickets/triage-hints` | Agents/admins. Open tickets nobody has triaged yet, most urgent first: `[{ "ticket_id", "triage_due_at", "triage_breached", "ai_category", "ai_priority", "ai_support_group_id" }]` (AI values `null` while it is pending or if it failed). See "SLA" below. |
+| `GET` | `/tickets/stats` | Admin only. Dashboard numbers: see "Dashboard stats" below. |
 | `GET` | `/audit` | Admin only. Audit log, newest first: `{ "items": [AuditEntry], "total": 132 }`. Filters: `ticket_number` (any case), `actor_id`, `actor_type` (`human`, or `system` for entries with no person: AI suggestions and SLA breaches), `limit` (1 to 200, default 50) and `offset`. |
 | `GET` | `/audit/actors` | Admin only. The people who appear in the audit log, by name, for the viewer's filter. |
 
 An `AuditEntry` has `id`, `created_at`, `action` (such as `ticket.status_changed` or `ai_suggestion.accepted`), `actor_id`, `actor_name` and `actor_role` (all `null` for the system), `entity_type`, `entity_id`, `ticket_number` and `details` (the JSON the action recorded, such as `{"from": "new", "to": "assigned"}`).
+
+### SLA
+
+Both targets count from `created_at`, so time waiting in the queue counts (#188):
+
+- **Triage (response):** set at creation to created + `response_minutes` of the default priority (medium), then of the AI's suggested priority once the AI has run. It stops once the ticket is triaged: assigned, moved out of `new`, or given a category, priority and group. The SLA monitor warns at 80% and breaches at the due time. Not part of the `Ticket` response, so employees never see what the AI suggested.
+- **Resolution:** `sla_due_at` = created + `resolution_minutes` of the ticket's priority, whenever the priority is set: at creation, Accept, Override, or `PATCH` ("Save triage").
+
+### Dashboard stats
+
+`GET /tickets/stats` returns `by_status` and `by_priority` (ticket counts), `sla_breaches`, and:
+
+- `ai_acceptance_rate`: accepted ÷ (accepted + overridden), from the agents' decisions on AI suggestions (0 to 1). Only decided suggestions count: pending, failed and not yet decided ones are left out. `0.0` when nothing has been decided yet.
+- `ai_decisions`: how many AI suggestions were accepted or overridden, so the dashboard can tell "0% of 0" from "0% of 12".
+- `self_service_shown`, `self_service_solved` and `deflection_rate`: self-service answers shown on the New ticket form, "That fixed it" clicks (`POST /kb/suggest/solved`, see `docs/ai-api.md`), and solved ÷ shown (`0.0` when nothing was shown).
 
 Validation errors use FastAPI's `422` response. Missing or inaccessible tickets return `404`; invalid lifecycle transitions return `409`; insufficient role returns `403`. Service requests use Camunda when available and fall back to the tracked in-app workflow status when Camunda is unavailable.
 

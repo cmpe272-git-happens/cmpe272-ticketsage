@@ -311,7 +311,7 @@ Self-service answers while an employee types a new ticket. Searches **only `publ
 }
 ```
 
-`200` when nothing relevant is found (the UI should just let the employee submit the ticket):
+`200` when nothing relevant is found. The form shows one quiet line, "No quick fix found in the knowledge base. Submit the ticket and the team will pick it up.", and lets the employee submit (for other reasons and errors it shows nothing):
 
 <!-- example: SelfServiceAnswer -->
 ```json
@@ -327,8 +327,26 @@ Self-service answers while an employee types a new ticket. Searches **only `publ
 - **Only documents for everyone**, whoever calls it (agents too), so runbooks and past tickets never appear on the submit form.
 - The text is masked first (including the caller's own name and username); nothing is stored, because no ticket exists yet.
 - The answer is written **to the employee** ("you"), with the `rag_self_service_v1` prompt; the AI panel keeps the agent prompt `rag_v1`.
-- `status_reason` without an answer: `no_relevant_sources` (nothing matched, or the sources weren't enough; no LLM call when nothing matched), or `llm_error` / `invalid_ai_output` if the AI failed. The form should just let the employee submit, as for `no_relevant_sources`.
+- `status_reason` without an answer: `no_relevant_sources` (nothing matched, or the sources weren't enough; no LLM call when nothing matched), `llm_error` / `invalid_ai_output` if the AI failed, or `timed_out` if the whole request (search and LLM, retries included) took longer than `SELF_SERVICE_TIMEOUT_SECONDS` (default 60). The form should just let the employee submit, as for `no_relevant_sources`.
+- **Time limit:** at most 60 s per request, then `200` with `timed_out` (never a `500`). The form also stops waiting after 60 s, and **Submit is never disabled** by self-service.
 - **Rate limit:** 10 requests per minute per user, then `429` with a `Retry-After` header. Each request can make one LLM call, so the form should only ask after the employee stops typing (for example 800 ms) and once the text is at least 10 characters.
+
+### `POST /kb/suggest/solved`
+
+"That fixed it" on the New ticket form (#186): the self-service answer solved the problem, so no ticket was needed. Any signed-in user; always recorded for the caller.
+
+<!-- example: SelfServiceSolvedRequest -->
+```json
+{ "doc_ids": ["KB-0001"] }
+```
+
+`204` with no body. `doc_ids` are the articles the answer showed (at most 10, ids like `KB-0001`); `422` for anything else, so no ticket text can be sent.
+
+- Saves one `self_service_events` row (user, doc ids, time) and an audit entry `self_service.solved` (`entity_type` `self_service`, details `{"doc_ids": [...]}`). **No ticket text is stored.**
+- Every `POST /kb/suggest` that returns an answer is also counted (`kind` `shown`, doc ids only). No answer (`no_relevant_sources`, errors, timeouts, blocked text) is not counted.
+- Rate limit: 10 per minute per user, separate from `/kb/suggest`.
+- The form never waits for it or shows an error if it fails.
+- `GET /tickets/stats` reports `self_service_shown`, `self_service_solved` and `deflection_rate` = solved ÷ shown (`docs/api.md`).
 
 ---
 
@@ -337,3 +355,4 @@ Self-service answers while an employee types a new ticket. Searches **only `publ
 - **Juilee:** build the TypeScript types and MSW mocks from the examples above. Swagger at `/docs` will show the same models once the endpoints exist.
 - **Navaneeth:** please import the categories and priorities from `backend/app/taxonomy.py` for the ticket models and seed data. The stale check needs to know when a ticket's category, priority or group last changed (for example an `updated_at` column or the status history).
 - **SLA times** (resolution): critical 4 h, high 8 h, medium 24 h, low 72 h, as in the frontend mock and KB-0020. `sla_policies` seed data should use the same.
+- **Triage SLA (#188):** the AI's suggested priority sets the ticket's **triage due time** (created + `response_minutes`: critical 15 min, high 1 h, medium 4 h, low 8 h; medium while the AI is pending or if it failed). It **never** sets the ticket's priority, category or group: only an agent's Accept, Override or triage does. Agents see the suggestion in the queue through `GET /tickets/triage-hints` (`docs/api.md`); employees never do.
