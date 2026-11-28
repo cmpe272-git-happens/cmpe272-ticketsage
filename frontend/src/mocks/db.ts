@@ -472,6 +472,8 @@ let comments = seedComments()
 let suggestions = seedSuggestions()
 let notifications = seedNotifications()
 let auditRows = seedAudit()
+/** Self-service answers shown and "That fixed it" clicks (#186). */
+let selfService = { shown: 0, solved: 0 }
 /** When each pending suggestion becomes ready (mock AI latency). */
 let readyAt = new Map<number, number>()
 
@@ -569,7 +571,13 @@ export const db = {
     suggestions = seedSuggestions()
     notifications = seedNotifications()
     auditRows = seedAudit()
+    selfService = { shown: 0, solved: 0 }
     readyAt = new Map()
+  },
+
+  /** Count a self-service answer shown, or "That fixed it" (POST /kb/suggest/solved). */
+  recordSelfService(kind: 'shown' | 'solved'): void {
+    selfService[kind] += 1
   },
 
   authenticate(email: unknown, password: unknown): User | null {
@@ -770,6 +778,9 @@ export const db = {
         ? decided.filter((s) => s.decision === 'accepted').length / decided.length
         : 0,
       ai_decisions: decided.length,
+      self_service_shown: selfService.shown,
+      self_service_solved: selfService.solved,
+      deflection_rate: selfService.shown ? Math.min(1, selfService.solved / selfService.shown) : 0,
     }
   },
 

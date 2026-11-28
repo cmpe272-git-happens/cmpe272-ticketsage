@@ -106,6 +106,11 @@ class StatsResponse(BaseModel):
     ai_acceptance_rate: float
     # How many AI suggestions agents have accepted or overridden (the rate's denominator).
     ai_decisions: int = 0
+    # Self-service on the New ticket form (#186): answers shown, "That fixed it" clicks, and
+    # deflection_rate = solved / shown (0.0 when nothing was shown).
+    self_service_shown: int = 0
+    self_service_solved: int = 0
+    deflection_rate: float = 0.0
 
 
 class ApprovalRequest(BaseModel):

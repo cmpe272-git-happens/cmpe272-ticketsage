@@ -125,3 +125,24 @@ class AIFeedbackRecord(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class SelfServiceEvent(Base):
+    """A self-service answer shown on the New ticket form, or "That fixed it" clicked (#186).
+
+    Only who, which KB articles and when: never the employee's text (nothing was submitted,
+    and it can contain personal data). Deflection rate = solved / shown.
+    """
+
+    __tablename__ = "self_service_events"
+    __table_args__ = (
+        CheckConstraint("kind IN ('shown', 'solved')", name="ck_self_service_events_kind"),
+        Index("ix_self_service_events_kind_created", "kind", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    # KB document ids, e.g. ["KB-0001"].
+    doc_ids: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -147,6 +147,12 @@ export interface TicketStats {
   ai_acceptance_rate: number
   /** AI suggestions accepted or overridden so far (the rate's denominator). */
   ai_decisions: number
+  /** Self-service answers shown on the New ticket form (#186). */
+  self_service_shown: number
+  /** "That fixed it" clicks: problems solved without a ticket. */
+  self_service_solved: number
+  /** solved / shown, 0 to 1; 0 when nothing was shown. */
+  deflection_rate: number
 }
 
 // Audit log (admin only): backend/app/api/audit.py
