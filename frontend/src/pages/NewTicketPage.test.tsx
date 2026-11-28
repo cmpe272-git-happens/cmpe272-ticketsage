@@ -75,6 +75,7 @@ describe('NewTicketPage', () => {
     it.each([
       ['there is no answer', () => HttpResponse.json({ answer: null, sources: [], status_reason: 'no_relevant_sources' })],
       ['the request is rate limited', () => HttpResponse.json({ detail: 'Too many suggestions' }, { status: 429 })],
+      ['the AI failed', () => HttpResponse.json({ answer: null, sources: [], status_reason: 'llm_error' })],
     ])('stays out of the way when %s', async (_, reply) => {
       const asked: string[] = []
       server.use(

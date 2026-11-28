@@ -25,7 +25,56 @@ function renderSuggestion(props: { text?: string; timeoutMs?: number } = {}) {
   return { ...view, onSolved, client }
 }
 
+const NO_MATCH = 'No quick fix found in the knowledge base. Submit the ticket and the team will pick it up.'
+
 describe('SelfServiceSuggestion', () => {
+  it('says so when a finished search found nothing (#183)', async () => {
+    // The mock finds nothing for this text (no keyword matches).
+    renderSuggestion({ text: 'The air conditioning on floor 3 is far too cold.' })
+
+    expect(await screen.findByText(NO_MATCH)).toBeInTheDocument()
+    expect(screen.queryByText(/Looking for a quick fix/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['the AI failed', () => HttpResponse.json({ answer: null, sources: [], status_reason: 'llm_error' })],
+    ['the request is rate limited', () => HttpResponse.json({ detail: 'Too many' }, { status: 429 })],
+    ['it timed out', () => HttpResponse.json({ answer: null, sources: [], status_reason: 'timed_out' })],
+    [
+      'the text was blocked',
+      () => HttpResponse.json({ answer: null, sources: [], status_reason: 'possible_prompt_injection' }),
+    ],
+  ])('stays silent when %s', async (_, reply) => {
+    let asked = 0
+    server.use(
+      http.post(`${API_BASE_URL}/kb/suggest`, () => {
+        asked += 1
+        return reply()
+      }),
+    )
+    renderSuggestion()
+
+    await waitFor(() => expect(asked).toBe(1))
+    await waitFor(() => expect(screen.queryByText(/Looking for a quick fix/)).not.toBeInTheDocument())
+    expect(screen.queryByText(NO_MATCH)).not.toBeInTheDocument()
+  })
+
+  it('replaces the message when new text finds an answer', async () => {
+    const { rerender, client, onSolved } = renderSuggestion({ text: 'The air conditioning on floor 3 is far too cold.' })
+    expect(await screen.findByText(NO_MATCH)).toBeInTheDocument()
+
+    rerender(
+      <QueryClientProvider client={client}>
+        <SelfServiceSuggestion text="My VPN keeps disconnecting at home." onSolved={onSolved} />
+      </QueryClientProvider>,
+    )
+
+    // Gone as soon as the text changes, before the new search.
+    expect(screen.queryByText(NO_MATCH)).not.toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Try this first' })).toHaveTextContent('KB-0001')
+    expect(screen.queryByText(NO_MATCH)).not.toBeInTheDocument()
+  })
+
   it('stops waiting after the time limit and shows nothing (#184)', async () => {
     server.use(
       http.post(`${API_BASE_URL}/kb/suggest`, async () => {

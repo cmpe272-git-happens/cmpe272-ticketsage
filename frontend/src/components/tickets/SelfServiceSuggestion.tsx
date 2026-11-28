@@ -22,14 +22,15 @@ interface SelfServiceSuggestionProps {
 
 /**
  * Self-service answer on the submit form (#56): while the employee describes the problem, look
- * for a fix in the public knowledge base. When nothing matches, or the request fails, it shows
- * nothing, so it never gets in the way of submitting the ticket. It never disables Submit, and
+ * for a fix in the public knowledge base. When nothing matches it says so in one quiet line;
+ * when the request fails it shows nothing, so it never gets in the way of submitting the ticket. It never disables Submit, and
  * stops waiting after a minute (#184).
  */
 export function SelfServiceSuggestion({ text, onSolved, timeoutMs = SUGGEST_TIMEOUT_MS }: SelfServiceSuggestionProps) {
-  const query = useDebouncedValue(text.trim().slice(0, SUGGEST_MAX_CHARS), SUGGEST_DEBOUNCE_MS)
+  const current = text.trim().slice(0, SUGGEST_MAX_CHARS)
+  const query = useDebouncedValue(current, SUGGEST_DEBOUNCE_MS)
   const enabled = query.length >= SUGGEST_MIN_CHARS
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, isPlaceholderData } = useQuery({
     queryKey: kbKeys.suggest(query),
     // Cancelled when the text changes, and given up after timeoutMs, so the spinner never hangs.
     queryFn: ({ signal }) => suggestAnswer(query, signal, timeoutMs),
@@ -41,6 +42,15 @@ export function SelfServiceSuggestion({ text, onSolved, timeoutMs = SUGGEST_TIME
     retry: false,
   })
   const answer = enabled ? data?.answer : null
+  // #183: say so when a finished search found nothing, but only for the text on screen (not
+  // while typing or loading). Errors, rate limits, timeouts and blocked text stay silent.
+  const noMatch =
+    enabled &&
+    !isFetching &&
+    !isPlaceholderData &&
+    query === current &&
+    data?.answer === null &&
+    data.status_reason === 'no_relevant_sources'
 
   return (
     // A polite live region, so screen readers announce the suggestion when it appears.
@@ -76,6 +86,10 @@ export function SelfServiceSuggestion({ text, onSolved, timeoutMs = SUGGEST_TIME
             <span className="text-xs text-slate-500">Still stuck? Submit the ticket and the team will pick it up.</span>
           </div>
         </section>
+      ) : noMatch ? (
+        <p className="text-sm text-slate-500">
+          No quick fix found in the knowledge base. Submit the ticket and the team will pick it up.
+        </p>
       ) : (
         enabled && isFetching && <Spinner label="Looking for a quick fix in the knowledge base" />
       )}
