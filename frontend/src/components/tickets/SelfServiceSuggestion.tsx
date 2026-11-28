@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
-import { kbKeys, SUGGEST_MAX_CHARS, SUGGEST_MIN_CHARS, suggestAnswer } from '../../api/kb'
+import { kbKeys, SUGGEST_MAX_CHARS, SUGGEST_MIN_CHARS, SUGGEST_TIMEOUT_MS, suggestAnswer } from '../../api/kb'
 import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import { Button } from '../ui/Button'
 import { Spinner } from '../ui/Spinner'
@@ -16,19 +16,23 @@ interface SelfServiceSuggestionProps {
   text: string
   /** The employee says the suggestion solved it, so no ticket is needed. */
   onSolved: () => void
+  /** Give up on a suggestion after this long (tests use a short one). */
+  timeoutMs?: number
 }
 
 /**
  * Self-service answer on the submit form (#56): while the employee describes the problem, look
  * for a fix in the public knowledge base. When nothing matches, or the request fails, it shows
- * nothing, so it never gets in the way of submitting the ticket.
+ * nothing, so it never gets in the way of submitting the ticket. It never disables Submit, and
+ * stops waiting after a minute (#184).
  */
-export function SelfServiceSuggestion({ text, onSolved }: SelfServiceSuggestionProps) {
+export function SelfServiceSuggestion({ text, onSolved, timeoutMs = SUGGEST_TIMEOUT_MS }: SelfServiceSuggestionProps) {
   const query = useDebouncedValue(text.trim().slice(0, SUGGEST_MAX_CHARS), SUGGEST_DEBOUNCE_MS)
   const enabled = query.length >= SUGGEST_MIN_CHARS
   const { data, isFetching } = useQuery({
     queryKey: kbKeys.suggest(query),
-    queryFn: () => suggestAnswer(query),
+    // Cancelled when the text changes, and given up after timeoutMs, so the spinner never hangs.
+    queryFn: ({ signal }) => suggestAnswer(query, signal, timeoutMs),
     enabled,
     // Same text, same answer: don't spend another LLM call on it.
     staleTime: Infinity,

@@ -4,6 +4,8 @@ Real Postgres (rolled back), fake embedder and fake LLM: no network.
 Skipped if Postgres isn't reachable.
 """
 
+import threading
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -166,3 +168,30 @@ def test_injection_gets_no_answer_and_no_llm_call(client, llm) -> None:
         "status_reason": "possible_prompt_injection",
     }
     assert llm.calls == []
+
+
+def test_a_slow_llm_gives_up_with_timed_out(client) -> None:
+    """#184: the whole request is capped, so the form never waits forever."""
+    release = threading.Event()
+
+    def stuck(system, user):
+        release.wait(5)
+        return fake_rag_reply(system, user)
+
+    app.dependency_overrides[kb.get_self_service_llm] = lambda: FakeLLM([stuck])
+    app.dependency_overrides[kb.get_self_service_timeout] = lambda: 0.2
+    started = time.monotonic()
+    try:
+        response = ask(client)
+    finally:
+        release.set()
+
+    assert response.status_code == 200
+    assert response.json() == {"answer": None, "sources": [], "status_reason": "timed_out"}
+    assert time.monotonic() - started < 2
+
+
+def test_an_answer_in_time_is_returned(client) -> None:
+    app.dependency_overrides[kb.get_self_service_timeout] = lambda: 30
+
+    assert ask(client).json()["answer"]
