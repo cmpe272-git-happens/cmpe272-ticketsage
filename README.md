@@ -41,7 +41,7 @@ TicketSage combines a structured enterprise ticket workflow with generative AI:
 - Duplicate and related ticket detection
 - AI guardrails: confidence thresholds, "not enough information" answers, prompt-injection filtering
 - Feedback loop on AI suggestions; resolved tickets added to the knowledge base
-- Grafana dashboard with live metrics
+- Grafana dashboard with live metrics (Prometheus scrapes the API and workers)
 - Resilience demo: retries and dead-letter queue
 
 ## Architecture
@@ -162,6 +162,16 @@ All accounts use the password `ticketsage`:
 The numbered test accounts (`employee1..3`, `agent1..3`, `admin1..3`) are always created too.
 
 The step-by-step demo (presenters, timing, exact clicks and inputs) is in [docs/demo-script.md](docs/demo-script.md).
+
+### Metrics dashboard (Prometheus + Grafana)
+
+Prometheus and Grafana are in the same Compose file behind the `observability` profile, so they start only when asked (and never on AWS):
+
+```bash
+docker compose -f infra/docker-compose.yml --profile observability up --build
+```
+
+Grafana opens on the **TicketSage overview** dashboard at http://localhost:3000 (no sign-in needed to view; `admin` / `admin` to edit). It shows tickets created, API traffic and latency, AI triage (LLM) latency, calls and tokens, events published, and worker messages handled or failed. Prometheus is at http://localhost:9090. The config is in [`infra/observability/`](infra/observability/README.md).
 
 ### Deploy to AWS
 
