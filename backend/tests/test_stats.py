@@ -17,7 +17,6 @@ from app.models.ai import (
     AIFeedbackRecord,
     AISuggestionRecord,
     SelfServiceEvent,
-    TicketEmbedding,
 )
 from app.models.core import AuditLog, SLAPolicy, SupportGroup, Ticket, User
 from app.security import current_user
@@ -32,7 +31,6 @@ TABLES = [
         AuditLog,
         AISuggestionRecord,
         AIFeedbackRecord,
-        TicketEmbedding,
         SelfServiceEvent,
     )
 ]

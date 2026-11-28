@@ -18,7 +18,7 @@ from app.db import Base, engine, get_db
 from app.events import EventType
 from app.events.schemas import TicketEvent
 from app.main import app
-from app.models.ai import AIFeedbackRecord, AISuggestionRecord, TicketEmbedding
+from app.models.ai import AIFeedbackRecord, AISuggestionRecord
 from app.models.core import (
     AuditLog,
     SLAPolicy,
@@ -45,7 +45,6 @@ TABLES = [
         AuditLog,
         AISuggestionRecord,
         AIFeedbackRecord,
-        TicketEmbedding,
     )
 ]
 CREATED = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
