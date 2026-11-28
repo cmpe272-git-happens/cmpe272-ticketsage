@@ -1,0 +1,19 @@
+# Prometheus for the local stack (#47). Started only with the observability profile:
+#   docker compose -f infra/docker-compose.yml --profile observability up
+# Scrapes the API's /metrics and each worker's metrics port (app/metrics.py).
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["backend:8000"]
+
+  - job_name: workers
+    static_configs:
+      - targets: ["ai-worker:9101"]
+        labels: { service: ai-worker }
+      - targets: ["notification-worker:9102"]
+        labels: { service: notification-worker }
