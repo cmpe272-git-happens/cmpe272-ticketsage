@@ -311,7 +311,7 @@ Self-service answers while an employee types a new ticket. Searches **only `publ
 }
 ```
 
-`200` when nothing relevant is found (the UI should just let the employee submit the ticket):
+`200` when nothing relevant is found. The form shows one quiet line, "No quick fix found in the knowledge base. Submit the ticket and the team will pick it up.", and lets the employee submit (for other reasons and errors it shows nothing):
 
 <!-- example: SelfServiceAnswer -->
 ```json
