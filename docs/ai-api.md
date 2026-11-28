@@ -331,6 +331,23 @@ Self-service answers while an employee types a new ticket. Searches **only `publ
 - **Time limit:** at most 60 s per request, then `200` with `timed_out` (never a `500`). The form also stops waiting after 60 s, and **Submit is never disabled** by self-service.
 - **Rate limit:** 10 requests per minute per user, then `429` with a `Retry-After` header. Each request can make one LLM call, so the form should only ask after the employee stops typing (for example 800 ms) and once the text is at least 10 characters.
 
+### `POST /kb/suggest/solved`
+
+"That fixed it" on the New ticket form (#186): the self-service answer solved the problem, so no ticket was needed. Any signed-in user; always recorded for the caller.
+
+<!-- example: SelfServiceSolvedRequest -->
+```json
+{ "doc_ids": ["KB-0001"] }
+```
+
+`204` with no body. `doc_ids` are the articles the answer showed (at most 10, ids like `KB-0001`); `422` for anything else, so no ticket text can be sent.
+
+- Saves one `self_service_events` row (user, doc ids, time) and an audit entry `self_service.solved` (`entity_type` `self_service`, details `{"doc_ids": [...]}`). **No ticket text is stored.**
+- Every `POST /kb/suggest` that returns an answer is also counted (`kind` `shown`, doc ids only). No answer (`no_relevant_sources`, errors, timeouts, blocked text) is not counted.
+- Rate limit: 10 per minute per user, separate from `/kb/suggest`.
+- The form never waits for it or shows an error if it fails.
+- `GET /tickets/stats` reports `self_service_shown`, `self_service_solved` and `deflection_rate` = solved ÷ shown (`docs/api.md`).
+
 ---
 
 ## Notes for the team

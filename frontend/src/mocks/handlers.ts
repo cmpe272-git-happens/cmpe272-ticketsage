@@ -247,7 +247,17 @@ export const handlers = [
       if (text.length < 10 || text.length > 2000) {
         return validationError('text', 'Text must be 10 to 2000 characters')
       }
-      return HttpResponse.json(selfServiceAnswer(text))
+      const answer = selfServiceAnswer(text)
+      if (answer.answer) db.recordSelfService('shown')
+      return HttpResponse.json(answer)
+    }),
+  ),
+
+  http.post(
+    url('/kb/suggest/solved'),
+    authed(() => {
+      db.recordSelfService('solved')
+      return new HttpResponse(null, { status: 204 })
     }),
   ),
 

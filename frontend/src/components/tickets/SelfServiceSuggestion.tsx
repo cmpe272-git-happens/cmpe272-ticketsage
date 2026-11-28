@@ -14,8 +14,8 @@ export const SUGGEST_DEBOUNCE_MS = 800
 interface SelfServiceSuggestionProps {
   /** What the employee has typed so far; empty until there is enough to search on. */
   text: string
-  /** The employee says the suggestion solved it, so no ticket is needed. */
-  onSolved: () => void
+  /** The employee says the suggestion solved it, so no ticket is needed; gets the KB ids shown. */
+  onSolved: (docIds: string[]) => void
   /** Give up on a suggestion after this long (tests use a short one). */
   timeoutMs?: number
 }
@@ -80,7 +80,7 @@ export function SelfServiceSuggestion({ text, onSolved, timeoutMs = SUGGEST_TIME
             </ul>
           )}
           <div className="flex flex-wrap items-center gap-3 border-t border-indigo-100 pt-3">
-            <Button variant="secondary" onClick={onSolved}>
+            <Button variant="secondary" onClick={() => onSolved(data?.sources.map((source) => source.doc_id) ?? [])}>
               That fixed it
             </Button>
             <span className="text-xs text-slate-500">Still stuck? Submit the ticket and the team will pick it up.</span>

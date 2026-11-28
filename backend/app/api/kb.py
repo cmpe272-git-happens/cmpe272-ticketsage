@@ -2,9 +2,12 @@
 
 POST /kb/suggest searches only knowledge-base documents for everyone, whoever calls it, so
 internal runbooks and past tickets are never shown on the submit form. The text is masked
-before it reaches the LLM, and nothing is stored: no ticket exists yet.
+before it reaches the LLM and is never stored: no ticket exists yet. For the deflection rate
+(#186), each answer shown and each "That fixed it" (POST /kb/suggest/solved) is counted with
+the user and the KB document ids only.
 """
 
+import json
 import logging
 import threading
 import time
@@ -14,18 +17,24 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.ai.classify import build_ticket_text
 from app.ai.injection import check_injection
 from app.ai.llm.base import LLM
 from app.ai.rag import SELF_SERVICE_PROMPT_VERSION, generate_answer, retrieve_sources
-from app.ai.schemas import SelfServiceAnswer, SelfServiceRequest, StatusReason
+from app.ai.schemas import (
+    SelfServiceAnswer,
+    SelfServiceRequest,
+    SelfServiceSolvedRequest,
+    StatusReason,
+)
 from app.config import get_settings
 from app.db import get_db
 from app.kb.embeddings import Embedder
-from app.models.core import User
+from app.models.ai import SelfServiceEvent
+from app.models.core import AuditLog, User
 from app.pii import mask_pii
 from app.security import current_user
 from app.taxonomy import AISuggestionStatus, Role
@@ -67,10 +76,24 @@ class RateLimiter:
 
 
 _limiter = RateLimiter(RATE_LIMIT_REQUESTS, RATE_LIMIT_WINDOW_SECONDS)
+# "That fixed it" has its own count, so clicking it never uses up the suggestions.
+_solved_limiter = RateLimiter(RATE_LIMIT_REQUESTS, RATE_LIMIT_WINDOW_SECONDS)
 
 
 def get_rate_limiter() -> RateLimiter:
     return _limiter
+
+
+def get_solved_rate_limiter() -> RateLimiter:
+    return _solved_limiter
+
+
+def _check_rate(limiter: RateLimiter, user: User, detail: str) -> None:
+    wait = limiter.retry_after(user.id)
+    if wait is not None:
+        raise HTTPException(
+            status_code=429, detail=detail, headers={"Retry-After": str(max(1, round(wait)))}
+        )
 
 
 @lru_cache
@@ -123,13 +146,7 @@ def suggest(
     10 to 2000 characters, 429 if the user asks too often. Gives up after ``timeout``
     seconds with ``timed_out``, so the form never waits forever."""
     started = time.monotonic()
-    wait = limiter.retry_after(user.id)
-    if wait is not None:
-        raise HTTPException(
-            status_code=429,
-            detail="Too many suggestions requested; try again shortly",
-            headers={"Retry-After": str(max(1, round(wait)))},
-        )
+    _check_rate(limiter, user, "Too many suggestions requested; try again shortly")
 
     injection = check_injection(request.text)
     if injection.flagged:
@@ -169,6 +186,13 @@ def suggest(
     )
 
     if result.status == AISuggestionStatus.READY and result.answer:
+        # Counted for the deflection rate (#186): who and which articles, never the text.
+        db.add(
+            SelfServiceEvent(
+                user_id=user.id, kind="shown", doc_ids=[s.doc_id for s in result.sources]
+            )
+        )
+        db.commit()
         return SelfServiceAnswer(answer=result.answer, sources=list(result.sources))
     # No matching documents, not enough information, or the LLM failed: no answer, and the
     # form simply lets the employee submit the ticket.
@@ -177,3 +201,34 @@ def suggest(
         sources=[],
         status_reason=result.status_reason or StatusReason.NO_RELEVANT_SOURCES,
     )
+
+
+@router.post("/suggest/solved", status_code=status.HTTP_204_NO_CONTENT)
+def solved(
+    request: SelfServiceSolvedRequest,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(current_user)],
+    limiter: Annotated[RateLimiter, Depends(get_solved_rate_limiter)],
+) -> Response:
+    """ "That fixed it": the self-service answer solved the problem, so no ticket was needed.
+
+    Records one event for the signed-in user (always their own) with the KB document ids
+    shown, and an audit entry. No ticket text is sent or saved. 429 if called too often.
+    """
+    _check_rate(limiter, user, "Too many requests; try again shortly")
+    doc_ids = list(dict.fromkeys(request.doc_ids))
+    event = SelfServiceEvent(user_id=user.id, kind="solved", doc_ids=doc_ids)
+    db.add(event)
+    db.flush()
+    db.add(
+        AuditLog(
+            actor_id=user.id,
+            action="self_service.solved",
+            entity_type="self_service",
+            entity_id=event.id,
+            details=json.dumps({"doc_ids": doc_ids}),
+        )
+    )
+    db.commit()
+    logger.info("Self-service solved: %s", doc_ids)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

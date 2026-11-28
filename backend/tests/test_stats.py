@@ -13,7 +13,12 @@ from sqlalchemy.orm import Session
 
 from app.db import Base, engine, get_db
 from app.main import app
-from app.models.ai import AIFeedbackRecord, AISuggestionRecord, TicketEmbedding
+from app.models.ai import (
+    AIFeedbackRecord,
+    AISuggestionRecord,
+    SelfServiceEvent,
+    TicketEmbedding,
+)
 from app.models.core import AuditLog, SLAPolicy, SupportGroup, Ticket, User
 from app.security import current_user
 
@@ -28,6 +33,7 @@ TABLES = [
         AISuggestionRecord,
         AIFeedbackRecord,
         TicketEmbedding,
+        SelfServiceEvent,
     )
 ]
 
@@ -43,6 +49,7 @@ def session() -> Iterator[Session]:
     db = Session(bind=connection, join_transaction_mode="create_savepoint")
     # Start from no suggestions, whatever the local database holds.
     db.execute(delete(AISuggestionRecord))
+    db.execute(delete(SelfServiceEvent))
     try:
         yield db
     finally:
@@ -121,6 +128,25 @@ def test_no_decisions_is_zero(client: TestClient, session: Session, admin: User)
 
     assert body["ai_acceptance_rate"] == 0.0
     assert body["ai_decisions"] == 0
+
+
+def test_deflection_rate_is_solved_over_shown(
+    client: TestClient, session: Session, admin: User
+) -> None:
+    kinds = ["shown"] * 4 + ["solved"]
+    session.add_all(SelfServiceEvent(user_id=admin.id, kind=k, doc_ids=["KB-0001"]) for k in kinds)
+    session.flush()
+
+    body = client.get("/tickets/stats").json()
+
+    assert (body["self_service_shown"], body["self_service_solved"]) == (4, 1)
+    assert body["deflection_rate"] == 0.25
+
+
+def test_nothing_shown_is_zero_deflection(client: TestClient) -> None:
+    body = client.get("/tickets/stats").json()
+
+    assert (body["self_service_shown"], body["deflection_rate"]) == (0, 0.0)
 
 
 def test_stats_are_admin_only(client: TestClient) -> None:

@@ -21,7 +21,7 @@ from app.db import get_db
 from app.events import EventType
 from app.events.publisher import PublishError, publish
 from app.metrics import TICKETS_CREATED
-from app.models.ai import AISuggestionRecord
+from app.models.ai import AISuggestionRecord, SelfServiceEvent
 from app.models.core import SLAPolicy, SupportGroup, Ticket, TicketComment, User
 from app.security import current_user, require_roles
 from app.services.tickets import audit, can_change_status, change_status
@@ -194,12 +194,23 @@ def stats(
     )
     accepted = decisions.get("accepted", 0)
     decided = accepted + decisions.get("overridden", 0)
+    # Self-service (#186): answers shown on the New ticket form, and "That fixed it" clicks.
+    self_service = dict(
+        db.execute(
+            select(SelfServiceEvent.kind, func.count()).group_by(SelfServiceEvent.kind)
+        ).all()
+    )
+    shown = self_service.get("shown", 0)
+    solved = self_service.get("solved", 0)
     return StatsResponse(
         by_status={str(key): count for key, count in status_rows},
         by_priority={str(key): count for key, count in priority_rows},
         sla_breaches=breached,
         ai_acceptance_rate=accepted / decided if decided else 0.0,
         ai_decisions=decided,
+        self_service_shown=shown,
+        self_service_solved=solved,
+        deflection_rate=min(1.0, solved / shown) if shown else 0.0,
     )
 
 

@@ -16,6 +16,7 @@ const ACTION_LABELS: Record<string, string> = {
   'workflow.started': 'Approval workflow started',
   'workflow.approved': 'Approved the request',
   'workflow.rejected': 'Rejected the request',
+  'self_service.solved': 'Solved it with self-service (no ticket)',
 }
 
 const FIELD_LABELS: Record<string, string> = { assignee_id: 'assignee', group_id: 'support group' }

@@ -12,6 +12,14 @@ export const kbKeys = {
 }
 
 /**
+ * "That fixed it" (#186): count it for the deflection rate, with the KB articles shown. Only
+ * the ids are sent, never the text the employee typed.
+ */
+export function recordSolved(docIds: string[]): Promise<null> {
+  return apiRequest<null>('/kb/suggest/solved', { method: 'POST', body: { doc_ids: docIds } })
+}
+
+/**
  * Stop waiting for a suggestion after this long (#184). The backend gives up after 60 s too
  * (SELF_SERVICE_TIMEOUT_SECONDS), so the spinner never stays on screen.
  */

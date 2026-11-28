@@ -53,6 +53,7 @@ An `AuditEntry` has `id`, `created_at`, `action` (such as `ticket.status_changed
 
 - `ai_acceptance_rate`: accepted ÷ (accepted + overridden), from the agents' decisions on AI suggestions (0 to 1). Only decided suggestions count: pending, failed and not yet decided ones are left out. `0.0` when nothing has been decided yet.
 - `ai_decisions`: how many AI suggestions were accepted or overridden, so the dashboard can tell "0% of 0" from "0% of 12".
+- `self_service_shown`, `self_service_solved` and `deflection_rate`: self-service answers shown on the New ticket form, "That fixed it" clicks (`POST /kb/suggest/solved`, see `docs/ai-api.md`), and solved ÷ shown (`0.0` when nothing was shown).
 
 Validation errors use FastAPI's `422` response. Missing or inaccessible tickets return `404`; invalid lifecycle transitions return `409`; insufficient role returns `403`. Service requests use Camunda when available and fall back to the tracked in-app workflow status when Camunda is unavailable.
 
