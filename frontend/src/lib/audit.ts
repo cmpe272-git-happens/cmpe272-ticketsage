@@ -11,6 +11,7 @@ const ACTION_LABELS: Record<string, string> = {
   'ticket.comment_added': 'Added a comment',
   'ticket.sla_breached': 'SLA breached',
   'ai_suggestion.created': 'AI suggested a triage',
+  'ai_suggestion.feedback': 'Rated the AI suggestion',
   'ai_suggestion.accepted': 'Accepted the AI suggestion',
   'ai_suggestion.overridden': 'Overrode the AI suggestion',
 }
@@ -100,6 +101,17 @@ export function describeEntry(entry: AuditEntry, names: Names): string {
       return text(d.due_at) ? `Was due ${formatDateTime(d.due_at as string)}` : ''
     case 'ai_suggestion.created':
       return aiCreated(d, names)
+    case 'ai_suggestion.feedback': {
+      const rated = (r: unknown) => (r === 'up' ? 'helpful' : r === 'down' ? 'not helpful' : null)
+      const now = rated(d.rating)
+      const before = rated(d.previous)
+      const comment = text(d.comment)
+      return [
+        now ? `Marked ${now}` : '',
+        before && before !== now ? ` (was ${before})` : '',
+        comment ? `: "${comment}"` : '',
+      ].join('')
+    }
     case 'ai_suggestion.accepted':
       return `Applied ${triage(d.applied, names)}`
     case 'ai_suggestion.overridden': {

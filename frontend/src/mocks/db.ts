@@ -13,8 +13,11 @@ import type {
   AuditFilters,
   AuditPage,
   Comment,
+  FeedbackRating,
+  FeedbackRequest,
   Notification,
   OverrideRequest,
+  SimilarTicket,
   Ticket,
   TicketCategory,
   TicketCreate,
@@ -456,6 +459,65 @@ let notifications = seedNotifications()
 let auditRows = seedAudit()
 /** When each pending suggestion becomes ready (mock AI latency). */
 let readyAt = new Map<number, number>()
+/** Agents' thumbs up / down per suggestion id: user id → rating (one vote each). */
+let votes = new Map<number, Map<number, FeedbackRating>>()
+
+/** The suggestion as the API returns it: with its vote counts and the caller's own vote. */
+function withFeedback(suggestion: AISuggestion, user: User): AISuggestion {
+  const cast = [...(votes.get(suggestion.id)?.entries() ?? [])]
+  return {
+    ...suggestion,
+    feedback: {
+      up: cast.filter(([, rating]) => rating === 'up').length,
+      down: cast.filter(([, rating]) => rating === 'down').length,
+      mine: votes.get(suggestion.id)?.get(user.id) ?? null,
+    },
+  }
+}
+
+const STOPWORDS = new Set(
+  'the and for not can cant won wont with from that this have has since after keeps when will your about into need please get our'.split(' '),
+)
+
+/** Words of three or more letters, for the mock's stand-in for vector similarity. */
+function words(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !STOPWORDS.has(w)),
+  )
+}
+
+/**
+ * Like backend/app/ai/duplicates.py: recent open tickets that look like the same problem, best
+ * first, at most 5, employees only their own. The real API compares embeddings (cosine 0.60 or
+ * more); the mock counts shared words: at least two, covering half of the shorter text.
+ */
+function similarTickets(text: string, viewer: User, excludeId?: number): SimilarTicket[] {
+  const asked = words(text)
+  return tickets
+    .filter((t) => t.id !== excludeId && isOpen(t.status))
+    .filter((t) => viewer.role !== 'employee' || t.requester_id === viewer.id)
+    .map((t) => {
+      const theirs = words(`${t.title} ${t.description}`)
+      const shared = [...asked].filter((w) => theirs.has(w)).length
+      const overlap = shared / Math.max(1, Math.min(asked.size, theirs.size))
+      return { t, shared, overlap }
+    })
+    .filter(({ shared, overlap }) => shared >= 2 && overlap >= 0.5)
+    .sort((a, b) => b.overlap - a.overlap)
+    .slice(0, 5)
+    .map(({ t, overlap }) => ({
+      id: t.id,
+      number: t.number,
+      title: t.title,
+      status: t.status,
+      created_at: t.created_at,
+      score: Math.round(Math.min(0.95, 0.6 + 0.35 * overlap) * 100) / 100,
+    }))
+}
 
 function nextId(rows: Array<{ id: number }>): number {
   return Math.max(0, ...rows.map((row) => row.id)) + 1
@@ -552,6 +614,7 @@ export const db = {
     notifications = seedNotifications()
     auditRows = seedAudit()
     readyAt = new Map()
+    votes = new Map()
   },
 
   authenticate(email: unknown, password: unknown): User | null {
@@ -757,7 +820,7 @@ export const db = {
     viewableTicket(ticketId, user)
     const suggestion = latestSuggestion(ticketId)
     if (!suggestion) throw new MockApiError(404, 'No AI suggestion for this ticket')
-    return suggestion
+    return withFeedback(suggestion, user)
   },
 
   acceptSuggestion(ticketId: number, suggestionId: number, user: User): AISuggestion {
@@ -772,11 +835,12 @@ export const db = {
       previous,
       note: null,
     })
-    return Object.assign(suggestion, {
+    Object.assign(suggestion, {
       decision: 'accepted',
       decided_by: user.id,
       decided_at: new Date().toISOString(),
     } satisfies Partial<AISuggestion>)
+    return withFeedback(suggestion, user)
   },
 
   overrideSuggestion(ticketId: number, request: OverrideRequest, user: User): AISuggestion {
@@ -794,11 +858,12 @@ export const db = {
       previous,
       note: request.note ?? null,
     })
-    return Object.assign(suggestion, {
+    Object.assign(suggestion, {
       decision: 'overridden',
       decided_by: user.id,
       decided_at: new Date().toISOString(),
     } satisfies Partial<AISuggestion>)
+    return withFeedback(suggestion, user)
   },
 
   /** GET /audit: newest first, like backend/app/api/audit.py. */
@@ -838,5 +903,40 @@ export const db = {
     requireAdmin(user)
     const ids = new Set(auditRows.map((row) => row.actor_id))
     return MOCK_USERS.filter((u) => ids.has(u.id)).sort((a, b) => a.name.localeCompare(b.name))
+  },
+
+  /** POST /tickets/similar: likely duplicates while a ticket is being typed. */
+  similarToDraft(title: string, description: string, user: User): SimilarTicket[] {
+    return similarTickets(`${title} ${description}`, user)
+  },
+
+  /** GET /tickets/{id}/similar: likely duplicates of an existing ticket (404 if not visible). */
+  similarToTicket(ticketId: number, user: User): SimilarTicket[] {
+    const ticket = viewableTicket(ticketId, user)
+    return similarTickets(`${ticket.title} ${ticket.description}`, user, ticketId)
+  },
+
+  /** POST /tickets/{id}/ai-suggestion/feedback: one vote per agent; voting again changes it. */
+  rateSuggestion(ticketId: number, request: FeedbackRequest, user: User): AISuggestion {
+    requireStaff(user)
+    viewableTicket(ticketId, user)
+    const suggestion = suggestions.find((s) => s.id === request.suggestion_id && s.ticket_id === ticketId)
+    if (!suggestion) throw new MockApiError(409, "This suggestion isn't this ticket's")
+    if (suggestion.status === 'pending' || suggestion.status === 'failed') {
+      throw new MockApiError(409, `A ${suggestion.status} suggestion can't be rated`)
+    }
+    const cast = votes.get(suggestion.id) ?? new Map<number, FeedbackRating>()
+    const previous = cast.get(user.id) ?? null
+    cast.set(user.id, request.rating)
+    votes.set(suggestion.id, cast)
+    audit(user.id, 'ai_suggestion.feedback', ticketId, {
+      suggestion_id: suggestion.id,
+      rating: request.rating,
+      previous,
+      comment: request.comment ?? null,
+      model: suggestion.model,
+      prompt_version: suggestion.prompt_version,
+    })
+    return withFeedback(suggestion, user)
   },
 }
