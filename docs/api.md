@@ -44,11 +44,19 @@ Returns `200` with `{ "access_token": "...", "token_type": "bearer", "user": Use
 | `GET` | `/tickets/queues/{group_id}` | Agent/admin queue for a support group. |
 | `POST` | `/tickets/{id}/approval` | Admin manager approves or rejects a service request with `{ "decision": "approve", "note": "..." }`; records workflow status and audit history. |
 | `GET` | `/tickets/{id}/workflow` | Read the service-request workflow status and Camunda instance id. |
+| `GET` | `/tickets/triage-hints` | Agents/admins. Open tickets nobody has triaged yet, most urgent first: `[{ "ticket_id", "triage_due_at", "triage_breached", "ai_category", "ai_priority", "ai_support_group_id" }]` (AI values `null` while it is pending or if it failed). See "SLA" below. |
 | `GET` | `/tickets/stats` | Admin only. Dashboard numbers: see "Dashboard stats" below. |
 | `GET` | `/audit` | Admin only. Audit log, newest first: `{ "items": [AuditEntry], "total": 132 }`. Filters: `ticket_number` (any case), `actor_id`, `actor_type` (`human`, or `system` for entries with no person: AI suggestions and SLA breaches), `limit` (1 to 200, default 50) and `offset`. |
 | `GET` | `/audit/actors` | Admin only. The people who appear in the audit log, by name, for the viewer's filter. |
 
 An `AuditEntry` has `id`, `created_at`, `action` (such as `ticket.status_changed` or `ai_suggestion.accepted`), `actor_id`, `actor_name` and `actor_role` (all `null` for the system), `entity_type`, `entity_id`, `ticket_number` and `details` (the JSON the action recorded, such as `{"from": "new", "to": "assigned"}`).
+
+### SLA
+
+Both targets count from `created_at`, so time waiting in the queue counts (#188):
+
+- **Triage (response):** set at creation to created + `response_minutes` of the default priority (medium), then of the AI's suggested priority once the AI has run. It stops once the ticket is triaged: assigned, moved out of `new`, or given a category, priority and group. The SLA monitor warns at 80% and breaches at the due time. Not part of the `Ticket` response, so employees never see what the AI suggested.
+- **Resolution:** `sla_due_at` = created + `resolution_minutes` of the ticket's priority, whenever the priority is set: at creation, Accept, Override, or `PATCH` ("Save triage").
 
 ### Dashboard stats
 

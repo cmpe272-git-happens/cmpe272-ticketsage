@@ -22,6 +22,7 @@ import type {
   TicketPriority,
   TicketStats,
   TicketUpdate,
+  TriageHint,
   User,
   WorkflowStatus,
 } from '../api/types'
@@ -33,6 +34,9 @@ const HOUR = 60 * MINUTE
 
 /** Resolution targets agreed in docs/ai-api.md and KB-0020. */
 const SLA_HOURS: Record<TicketPriority, number> = { critical: 4, high: 8, medium: 24, low: 72 }
+
+/** Triage (response) targets from KB-0020 (#188); medium while the AI is pending. */
+const RESPONSE_MINUTES: Record<TicketPriority, number> = { critical: 15, high: 60, medium: 240, low: 480 }
 
 /** How long the mock "AI" takes to classify a new ticket. */
 const AI_DELAY_MS = 4000
@@ -770,6 +774,29 @@ export const db = {
     }
     notification.read = true
     return notification
+  },
+
+  /** Same rules as triage_hints in backend/app/api/tickets.py. */
+  triageHints(user: User): TriageHint[] {
+    requireStaff(user)
+    return tickets
+      .filter(
+        (t) => t.status === 'new' && t.assignee_id === null && !(t.category && t.priority && t.group_id !== null),
+      )
+      .map((t) => {
+        const latest = latestSuggestion(t.id)
+        const ai = latest && (latest.status === 'ready' || latest.status === 'needs_review') ? latest.classification : null
+        const due = new Date(t.created_at).getTime() + RESPONSE_MINUTES[ai?.priority ?? 'medium'] * MINUTE
+        return {
+          ticket_id: t.id,
+          triage_due_at: new Date(due).toISOString(),
+          triage_breached: due < Date.now(),
+          ai_category: ai?.category ?? null,
+          ai_priority: ai?.priority ?? null,
+          ai_support_group_id: ai?.support_group.id ?? null,
+        }
+      })
+      .sort((a, b) => a.triage_due_at.localeCompare(b.triage_due_at))
   },
 
   stats(user: User): TicketStats {

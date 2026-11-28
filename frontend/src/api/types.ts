@@ -143,6 +143,21 @@ export interface Notification {
   created_at: string
 }
 
+/**
+ * GET /tickets/triage-hints (agents and admins, #188): for each open ticket nobody has
+ * triaged yet, its triage due time and what the AI suggests. Only a suggestion: the ticket's
+ * own priority, category and group stay unset until an agent decides. Never shown to employees.
+ */
+export interface TriageHint {
+  ticket_id: number
+  triage_due_at: string | null
+  triage_breached: boolean
+  /** null while the AI is pending, or if it failed. */
+  ai_category: TicketCategory | null
+  ai_priority: TicketPriority | null
+  ai_support_group_id: number | null
+}
+
 /** GET /tickets/stats (admin only). */
 export interface TicketStats {
   by_status: Partial<Record<TicketStatus, number>>

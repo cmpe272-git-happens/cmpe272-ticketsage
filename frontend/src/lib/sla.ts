@@ -49,6 +49,11 @@ export function formatDuration(ms: number): string {
   return `${Math.max(1, Math.floor(ms / MINUTE))}m`
 }
 
+/** Milliseconds until a triage due time (#188); negative once it has passed. */
+export function triageRemainingMs(dueAt: string, now: number = Date.now()): number {
+  return new Date(dueAt).getTime() - now
+}
+
 /** Sort key for queues: breached and soonest-due first, tickets without an SLA last. */
 export function slaSortKey(ticket: Pick<Ticket, 'sla_due_at'>): number {
   return ticket.sla_due_at ? new Date(ticket.sla_due_at).getTime() : Number.POSITIVE_INFINITY

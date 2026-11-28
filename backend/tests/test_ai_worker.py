@@ -27,14 +27,15 @@ from app.events.schemas import EventType, TicketEvent
 from app.kb.chunking import parse_document
 from app.kb.ingest import create_kb_tables, ingest_documents
 from app.models.ai import AISuggestionRecord, TicketEmbedding
-from app.models.core import AuditLog, SupportGroup, Ticket, User
+from app.models.core import AuditLog, SLAPolicy, SupportGroup, Ticket, User
 from app.models.kb import KBDocument
 from app.workers.ai import AIWorker
 from tests.test_kb_ingest_search import VPN_DOC, FakeEmbedder
 
 QUEUE = "ai-events"
 TABLES = [
-    t.__table__ for t in (SupportGroup, User, Ticket, AuditLog, AISuggestionRecord, TicketEmbedding)
+    t.__table__
+    for t in (SupportGroup, User, SLAPolicy, Ticket, AuditLog, AISuggestionRecord, TicketEmbedding)
 ]
 NOW = datetime.now(UTC)
 _users = itertools.count(1)
@@ -377,3 +378,44 @@ def test_injection_ticket_is_not_sent_to_the_llm(sqs, session_factory, db) -> No
     details = json.loads(entry.details)
     assert details["injection_patterns"] == ["ignore_instructions"]
     assert "Printer jams" not in entry.details
+
+
+def _policies(db: Session) -> dict[str, int]:
+    """Response minutes per priority (KB-0020), added if this database has none."""
+    minutes = {"critical": 15, "high": 60, "medium": 240, "low": 480}
+    for priority, response in minutes.items():
+        if db.scalar(select(SLAPolicy).where(SLAPolicy.priority == priority)) is None:
+            db.add(SLAPolicy(priority=priority, response_minutes=response, resolution_minutes=1440))
+    db.commit()
+    return dict(db.execute(select(SLAPolicy.priority, SLAPolicy.response_minutes)).all())
+
+
+def test_triage_due_follows_the_ai_priority_but_not_the_ticket_priority(
+    sqs, session_factory, db
+) -> None:
+    """#188: the AI's priority sets the triage deadline; the ticket's priority stays unset."""
+    minutes = _policies(db)
+    ticket = add_ticket(db)
+
+    make_worker(sqs, session_factory).triage(ticket.id)
+
+    db.expire_all()
+    [record] = suggestions(db, ticket)
+    assert record.priority is not None
+    assert ticket.priority is None
+    assert ticket.triage_due_at == ticket.created_at + timedelta(minutes=minutes[record.priority])
+
+
+def test_triaged_ticket_keeps_its_triage_due(sqs, session_factory, db) -> None:
+    _policies(db)
+    ticket = add_ticket(db)
+    agent = User(name="A", email="agent-188@corp.example", password_hash="x", role="agent")
+    db.add(agent)
+    db.flush()
+    ticket.assignee_id = agent.id
+    db.commit()
+
+    make_worker(sqs, session_factory).triage(ticket.id)
+
+    db.expire_all()
+    assert ticket.triage_due_at is None

@@ -84,6 +84,8 @@ Statuses are lowercase: `new`, `assigned`, `in_progress`, `escalated`, `resolved
 | `CommentAdded` | A comment is posted | comment author | `comment_id`, `author_id`, `internal` (bool, agent-only note) |
 | `SLAWarning` | SLA due time is close (sent once per ticket) | `null` | `sla_due_at`, `minutes_remaining`, `priority` |
 | `SLABreached` | SLA due time has passed and the ticket is still open | `null` | `sla_due_at`, `minutes_overdue`, `priority` |
+
+**Triage SLA (#188).** `monitor_triage()` sends the same two events for a ticket nobody has triaged (no assignee, not started, and not all of category, priority and group set) by its `triage_due_at`. Their `data` has `"kind": "triage"`, `due_at`, `minutes_remaining` or `minutes_overdue`, and `notify_user_ids`: the agents of the group the AI suggested, or every agent if it suggested none. A breach also writes the audit entry `ticket.triage_breached`.
 | `TicketResolved` | Status becomes `resolved` | agent | `resolution` (text), `resolved_by_id`, `ai_suggestion_used` (bool) |
 | `TicketClosed` | Status becomes `closed` | requester, agent or `null` (auto-close) | `closed_reason` (`confirmed`, `auto_closed`, `cancelled`) |
 
@@ -109,6 +111,7 @@ Fields inside `data` may be added without bumping `schema_version`, so consumers
 | `TicketStatusChanged` | requester (skipped for `resolved` and `closed`, which have their own events) | Your ticket #5 is now in progress. |
 | `CommentAdded` | assignee; requester too unless `internal` is true; never the author | New comment on (your) ticket #5. |
 | `SLAWarning` / `SLABreached` | assignee | SLA warning: ticket #5 is due in 15 minutes. |
+| `SLAWarning` / `SLABreached` with `kind: "triage"` | `notify_user_ids` | Triage due: ticket #5 needs triage within 3 minutes. / Triage overdue: ticket #5 is waiting for triage by 5 minutes. |
 | `TicketResolved` | requester | Your ticket #5 was resolved. Resolution: ... |
 | `TicketClosed` | requester | Your ticket #5 was closed. |
 

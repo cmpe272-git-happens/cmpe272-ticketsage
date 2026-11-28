@@ -150,6 +150,8 @@ export const handlers = [
     authed(({ params, user }) => HttpResponse.json(db.queue(Number(params.groupId), user).map(withNames))),
   ),
 
+  http.get(url('/tickets/triage-hints'), authed(({ user }) => HttpResponse.json(db.triageHints(user)))),
+
   http.get(url('/tickets/stats'), authed(({ user }) => HttpResponse.json(db.stats(user)))),
 
   http.get(
