@@ -115,6 +115,17 @@ def plan_notifications(
             if not data.get("internal", False):
                 planned.append((requester, f"New comment on your ticket {ticket}."))
             planned = [(user, msg) for user, msg in planned if user != author]
+        case EventType.SLA_WARNING | EventType.SLA_BREACHED if data.get("kind") == "triage":
+            # Nobody has triaged it yet (#188): tell the agents the monitor picked.
+            if event.event_type == EventType.SLA_WARNING:
+                minutes = data.get("minutes_remaining")
+                when = f"within {minutes} minutes" if minutes is not None else "soon"
+                message = f"Triage due: ticket {ticket} needs triage {when}."
+            else:
+                minutes = data.get("minutes_overdue")
+                by = f" by {minutes} minutes" if minutes is not None else ""
+                message = f"Triage overdue: ticket {ticket} is waiting for triage{by}."
+            planned.extend((user_id, message) for user_id in data.get("notify_user_ids", []))
         case EventType.SLA_WARNING:
             minutes = data.get("minutes_remaining")
             when = f"in {minutes} minutes" if minutes is not None else "soon"

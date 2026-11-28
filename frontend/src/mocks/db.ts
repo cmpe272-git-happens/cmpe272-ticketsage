@@ -25,6 +25,7 @@ import type {
   TicketPriority,
   TicketStats,
   TicketUpdate,
+  TriageHint,
   User,
   WorkflowStatus,
 } from '../api/types'
@@ -36,6 +37,9 @@ const HOUR = 60 * MINUTE
 
 /** Resolution targets agreed in docs/ai-api.md and KB-0020. */
 const SLA_HOURS: Record<TicketPriority, number> = { critical: 4, high: 8, medium: 24, low: 72 }
+
+/** Triage (response) targets from KB-0020 (#188); medium while the AI is pending. */
+const RESPONSE_MINUTES: Record<TicketPriority, number> = { critical: 15, high: 60, medium: 240, low: 480 }
 
 /** How long the mock "AI" takes to classify a new ticket. */
 const AI_DELAY_MS = 4000
@@ -475,6 +479,8 @@ let comments = seedComments()
 let suggestions = seedSuggestions()
 let notifications = seedNotifications()
 let auditRows = seedAudit()
+/** Self-service answers shown and "That fixed it" clicks (#186). */
+let selfService = { shown: 0, solved: 0 }
 /** When each pending suggestion becomes ready (mock AI latency). */
 let readyAt = new Map<number, number>()
 /** Agents' thumbs up / down per suggestion id: user id → rating (one vote each). */
@@ -535,6 +541,19 @@ function similarTickets(text: string, viewer: User, excludeId?: number): Similar
       created_at: t.created_at,
       score: Math.round(Math.min(0.95, 0.6 + 0.35 * overlap) * 100) / 100,
     }))
+}
+
+function userName(id: number | null): string | null {
+  return id === null ? null : (MOCK_USERS.find((user) => user.id === id)?.name ?? null)
+}
+
+/** The names the backend adds to tickets and comments (#187). */
+export function withNames(ticket: Ticket): Ticket {
+  return { ...ticket, requester_name: userName(ticket.requester_id), assignee_name: userName(ticket.assignee_id) }
+}
+
+export function withAuthor(comment: Comment): Comment {
+  return { ...comment, author_name: userName(comment.author_id) }
 }
 
 function nextId(rows: Array<{ id: number }>): number {
@@ -631,8 +650,14 @@ export const db = {
     suggestions = seedSuggestions()
     notifications = seedNotifications()
     auditRows = seedAudit()
+    selfService = { shown: 0, solved: 0 }
     readyAt = new Map()
     votes = new Map()
+  },
+
+  /** Count a self-service answer shown, or "That fixed it" (POST /kb/suggest/solved). */
+  recordSelfService(kind: 'shown' | 'solved'): void {
+    selfService[kind] += 1
   },
 
   authenticate(email: unknown, password: unknown): User | null {
@@ -814,6 +839,29 @@ export const db = {
     return notification
   },
 
+  /** Same rules as triage_hints in backend/app/api/tickets.py. */
+  triageHints(user: User): TriageHint[] {
+    requireStaff(user)
+    return tickets
+      .filter(
+        (t) => t.status === 'new' && t.assignee_id === null && !(t.category && t.priority && t.group_id !== null),
+      )
+      .map((t) => {
+        const latest = latestSuggestion(t.id)
+        const ai = latest && (latest.status === 'ready' || latest.status === 'needs_review') ? latest.classification : null
+        const due = new Date(t.created_at).getTime() + RESPONSE_MINUTES[ai?.priority ?? 'medium'] * MINUTE
+        return {
+          ticket_id: t.id,
+          triage_due_at: new Date(due).toISOString(),
+          triage_breached: due < Date.now(),
+          ai_category: ai?.category ?? null,
+          ai_priority: ai?.priority ?? null,
+          ai_support_group_id: ai?.support_group.id ?? null,
+        }
+      })
+      .sort((a, b) => a.triage_due_at.localeCompare(b.triage_due_at))
+  },
+
   stats(user: User): TicketStats {
     if (user.role !== 'admin') throw new MockApiError(403, 'Insufficient role')
     const count = <K extends string>(key: (t: Ticket) => K | null) =>
@@ -832,6 +880,10 @@ export const db = {
       ai_acceptance_rate: decided.length
         ? decided.filter((s) => s.decision === 'accepted').length / decided.length
         : 0,
+      ai_decisions: decided.length,
+      self_service_shown: selfService.shown,
+      self_service_solved: selfService.solved,
+      deflection_rate: selfService.shown ? Math.min(1, selfService.solved / selfService.shown) : 0,
     }
   },
 

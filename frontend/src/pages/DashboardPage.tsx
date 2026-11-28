@@ -93,6 +93,7 @@ export function DashboardPage() {
   const count = (statuses: TicketStatus[]) =>
     statuses.reduce((sum, status) => sum + (stats?.by_status[status] ?? 0), 0)
   const acceptance = Math.round((stats?.ai_acceptance_rate ?? 0) * 100)
+  const deflection = Math.round((stats?.deflection_rate ?? 0) * 100)
 
   return (
     <div className="space-y-6">
@@ -118,7 +119,7 @@ export function DashboardPage() {
 
       {stats && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <StatTile
               label="Open tickets"
               value={numberFormat.format(count(['new', 'assigned', 'in_progress', 'escalated']))}
@@ -143,6 +144,26 @@ export function DashboardPage() {
               >
                 <div className="h-full rounded-full" style={{ width: `${acceptance}%`, backgroundColor: BAR }} />
               </div>
+              <p className="mt-2 text-xs text-slate-500">
+                {stats.ai_decisions
+                  ? `of ${numberFormat.format(stats.ai_decisions)} AI ${stats.ai_decisions === 1 ? 'suggestion' : 'suggestions'} decided`
+                  : 'No AI suggestions decided yet'}
+              </p>
+            </StatTile>
+            <StatTile label="Self-service deflection" value={`${deflection}%`}>
+              <meter className="sr-only" aria-label="Self-service deflection" min={0} max={100} value={deflection} />
+              <div
+                aria-hidden="true"
+                className="mt-3 h-2 overflow-hidden rounded-full"
+                style={{ backgroundColor: TRACK }}
+              >
+                <div className="h-full rounded-full" style={{ width: `${deflection}%`, backgroundColor: BAR }} />
+              </div>
+              <p className="mt-2 text-xs text-slate-500">
+                {stats.self_service_shown
+                  ? `${numberFormat.format(stats.self_service_solved)} of ${numberFormat.format(stats.self_service_shown)} answers solved it, no ticket needed`
+                  : 'No self-service answers shown yet'}
+              </p>
             </StatTile>
             <StatTile label="Resolved or closed" value={numberFormat.format(count(['resolved', 'closed']))} />
           </div>

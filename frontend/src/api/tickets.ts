@@ -8,6 +8,7 @@ import type {
   TicketCreate,
   TicketStats,
   TicketUpdate,
+  TriageHint,
 } from './types'
 
 /**
@@ -23,6 +24,7 @@ export const ticketKeys = {
   comments: (id: number) => ['tickets', 'detail', id, 'comments'] as const,
   ai: (id: number) => ['tickets', 'detail', id, 'ai'] as const,
   stats: ['tickets', 'stats'] as const,
+  triageHints: ['tickets', 'triage-hints'] as const,
   groups: ['groups'] as const,
 }
 
@@ -34,6 +36,11 @@ export function listMyTickets(): Promise<Ticket[]> {
 /** Every ticket, newest first (agents and admins; employees get only their own). */
 export function listAllTickets(): Promise<Ticket[]> {
   return apiRequest<Ticket[]>('/tickets')
+}
+
+/** Untriaged open tickets: triage due time and the AI's suggestion, most urgent first (#188). */
+export function listTriageHints(): Promise<TriageHint[]> {
+  return apiRequest<TriageHint[]>('/tickets/triage-hints')
 }
 
 /** Open tickets routed to a support group, oldest first. */

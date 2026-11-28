@@ -168,6 +168,14 @@ class SelfServiceRequest(_Strict):
     text: str = Field(min_length=10, max_length=2000)
 
 
+class SelfServiceSolvedRequest(_Strict):
+    """ "That fixed it": the KB articles the answer showed (#186)."""
+
+    doc_ids: list[Annotated[str, Field(pattern=r"^[A-Z]{2,5}-\d{1,6}$")]] = Field(
+        default_factory=list, max_length=10
+    )
+
+
 class SelfServiceAnswer(_Strict):
     """Answer for employees, built only from public KB documents."""
 

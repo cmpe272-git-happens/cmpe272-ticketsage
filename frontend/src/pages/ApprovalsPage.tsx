@@ -29,7 +29,7 @@ function WaitingRequest({ ticket }: { ticket: Ticket }) {
             {ticket.title}
           </h2>
           <p className="mt-1 text-xs text-slate-500">
-            Requested by Employee #{ticket.requester_id} ·{' '}
+            Requested by {ticket.requester_name || `Employee #${ticket.requester_id}`} ·{' '}
             <time dateTime={ticket.created_at} title={formatDateTime(ticket.created_at)}>
               {timeAgo(ticket.created_at)}
             </time>

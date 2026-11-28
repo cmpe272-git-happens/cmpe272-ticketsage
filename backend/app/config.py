@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 30.0
     llm_max_retries: int = 2
     llm_max_output_tokens: int = 2048
+    # Self-service (POST /kb/suggest) gives up after this many seconds in total, retries
+    # included, and returns no answer (timed_out). The AI worker keeps the settings above.
+    self_service_timeout_seconds: float = 60.0
 
     # Events / SQS (see docs/events.md). Empty endpoint means real AWS SQS.
     aws_region: str = "us-west-2"
