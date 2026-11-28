@@ -260,4 +260,38 @@ export const handlers = [
       return HttpResponse.json(db.updateTicket(ticketId(params), body, user))
     }),
   ),
+
+  http.post(
+    url('/tickets/similar'),
+    authed(async ({ request, user }) => {
+      const body = await jsonBody<{ title: string; description: string }>(request)
+      const title = typeof body.title === 'string' ? body.title : ''
+      if (title.length < 3 || title.length > 200) return validationError('title', 'Title must be 3 to 200 characters')
+      const description = typeof body.description === 'string' ? body.description : ''
+      return HttpResponse.json(db.similarToDraft(title, description, user))
+    }),
+  ),
+
+  http.get(
+    url('/tickets/:id/similar'),
+    authed(({ params, user }) => HttpResponse.json(db.similarToTicket(ticketId(params), user))),
+  ),
+
+  http.post(
+    url('/tickets/:id/ai-suggestion/feedback'),
+    authed(async ({ request, params, user }) => {
+      const body = await jsonBody<{ suggestion_id: number; rating: string; comment?: string }>(request)
+      if (body.rating !== 'up' && body.rating !== 'down') return validationError('rating', "Input should be 'up' or 'down'")
+      if (typeof body.comment === 'string' && body.comment.length > 500) {
+        return validationError('comment', 'Comment must be at most 500 characters')
+      }
+      return HttpResponse.json(
+        db.rateSuggestion(
+          ticketId(params),
+          { suggestion_id: Number(body.suggestion_id), rating: body.rating, comment: body.comment },
+          user,
+        ),
+      )
+    }),
+  ),
 ]

@@ -226,6 +226,8 @@ export interface AISuggestion {
   decision: AIDecision | null
   decided_by: number | null
   decided_at: string | null
+  /** Agents' thumbs up / down (#73); absent from older responses. */
+  feedback?: AIFeedback | null
 }
 
 export interface OverrideRequest {
@@ -242,4 +244,35 @@ export interface SelfServiceAnswer {
   answer: string | null
   sources: AISource[]
   status_reason: AIStatusReason | null
+}
+
+// Feedback on AI suggestions (#73) and duplicate tickets (#70): docs/ai-api.md
+
+export type FeedbackRating = 'up' | 'down'
+
+/** Each agent has one vote per suggestion; voting again changes it. */
+export interface AIFeedback {
+  up: number
+  down: number
+  /** The caller's own vote. */
+  mine: FeedbackRating | null
+}
+
+/** POST /tickets/{id}/ai-suggestion/feedback (agents, admins). */
+export interface FeedbackRequest {
+  suggestion_id: number
+  rating: FeedbackRating
+  /** Up to 500 characters; secrets are masked before it is saved. */
+  comment?: string
+}
+
+/** A recent open ticket that looks like the same problem (cosine similarity 0.60 or more). */
+export interface SimilarTicket {
+  id: number
+  number: string
+  title: string
+  status: TicketStatus
+  created_at: string
+  /** 0 to 1 */
+  score: number
 }
