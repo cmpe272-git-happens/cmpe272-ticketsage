@@ -1,4 +1,4 @@
-from app.models.ai import AISuggestionRecord, TicketEmbedding, AIFeedbackRecord
+from app.models.ai import AIFeedbackRecord, AISuggestionRecord, TicketEmbedding
 from app.models.core import (
     AuditLog,
     SLAPolicy,
