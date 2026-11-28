@@ -80,6 +80,17 @@ fi
 step "Creating any new tables"
 compose exec -T backend python seed.py
 
+# create_all does not add columns to existing tables, so columns that migrations add to
+# existing tables are added here by hand (idempotent). Keep this in step with
+# backend/migrations/versions when a migration uses op.add_column.
+step "Adding any new columns"
+compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+-- 0006_workflow_fields
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS workflow_status varchar(30) NOT NULL DEFAULT 'not_required';
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS workflow_instance_id varchar(100);
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS workflow_started_at timestamptz;
+SQL
+
 if [[ "$before" != "$target" ]] && ! git diff --quiet "$before" "$target" -- kb/; then
   step "kb/ changed; re-ingesting the knowledge base"
   compose exec -T backend python -m app.kb.ingest --create-tables --prune
