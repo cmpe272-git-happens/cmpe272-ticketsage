@@ -26,14 +26,16 @@ from app.db import Base, engine
 from app.events.schemas import EventType, TicketEvent
 from app.kb.chunking import parse_document
 from app.kb.ingest import create_kb_tables, ingest_documents
-from app.models.ai import AISuggestionRecord
+from app.models.ai import AISuggestionRecord, TicketEmbedding
 from app.models.core import AuditLog, SupportGroup, Ticket, User
 from app.models.kb import KBDocument
 from app.workers.ai import AIWorker
 from tests.test_kb_ingest_search import VPN_DOC, FakeEmbedder
 
 QUEUE = "ai-events"
-TABLES = [t.__table__ for t in (SupportGroup, User, Ticket, AuditLog, AISuggestionRecord)]
+TABLES = [
+    t.__table__ for t in (SupportGroup, User, Ticket, AuditLog, AISuggestionRecord, TicketEmbedding)
+]
 NOW = datetime.now(UTC)
 _users = itertools.count(1)
 
@@ -341,6 +343,19 @@ def test_creating_a_ticket_saves_a_pending_suggestion(session_factory, db, monke
     assert response.status_code == 201
     ticket = db.get(Ticket, response.json()["id"])
     assert [r.status for r in suggestions(db, ticket)] == ["pending"]
+
+
+def test_triage_saves_the_ticket_embedding(sqs, session_factory, db) -> None:
+    from app.models.ai import TicketEmbedding
+
+    TicketEmbedding.__table__.create(db.connection(), checkfirst=True)
+    db.commit()
+    ticket = add_ticket(db)
+
+    make_worker(sqs, session_factory).triage(ticket.id)
+
+    db.expire_all()
+    assert db.get(TicketEmbedding, ticket.id) is not None
 
 
 def test_injection_ticket_is_not_sent_to_the_llm(sqs, session_factory, db) -> None:

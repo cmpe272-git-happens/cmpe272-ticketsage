@@ -6,6 +6,7 @@ One row per AI run on a ticket; the API shows the latest one (docs/ai-api.md).
 from datetime import datetime
 from typing import Any
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
@@ -22,6 +23,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
+from app.models.kb import EMBEDDING_DIM
 
 
 class AISuggestionRecord(Base):
@@ -74,6 +76,32 @@ class AISuggestionRecord(Base):
     decision: Mapped[str | None] = mapped_column(String(20), nullable=True)
     decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TicketEmbedding(Base):
+    """The meaning of a ticket as a vector, for duplicate detection (#70).
+
+    Made by the AI worker from the masked ticket text (title + description), with the same
+    model as the knowledge base.
+    """
+
+    __tablename__ = "ticket_embeddings"
+    __table_args__ = (
+        Index(
+            "ix_ticket_embeddings_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    ticket_id: Mapped[int] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), primary_key=True
+    )
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))
+    embedding_model: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class AIFeedbackRecord(Base):

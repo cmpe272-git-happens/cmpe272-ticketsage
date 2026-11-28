@@ -54,6 +54,8 @@ ticket created ──▶ pending ──┬──▶ ready ───────�
 | `GET /tickets/{ticket_id}/ai-suggestion` | agent, admin | Latest AI suggestion for a ticket | AI panel (#44, #51) |
 | `POST /tickets/{ticket_id}/ai-suggestion/accept` | agent, admin | Apply the AI classification to the ticket | AI panel (#49, #51) |
 | `POST /tickets/{ticket_id}/ai-suggestion/override` | agent, admin | Apply the agent's own values instead | AI panel (#49, #51) |
+| `POST /tickets/similar` | any signed-in user | Likely duplicates while a ticket is typed (employees: only their own tickets) | Submit form (#75) |
+| `GET /tickets/{ticket_id}/similar` | agent, admin, or the requester | Likely duplicates of a ticket | Ticket page (#75) |
 | `POST /tickets/{ticket_id}/ai-suggestion/feedback` | agent, admin | Thumbs up or down on a suggestion | AI panel (#73) |
 | `POST /kb/suggest` | any signed-in user | Self-service answer from **public** KB docs only | Submit form (#56) |
 
@@ -226,6 +228,21 @@ Every accept and override writes an audit-log entry (`ai_suggestion.accepted` / 
 - If the group changes, a `TicketAssigned` event is sent (same as `PATCH /tickets/{id}`).
 - The stale check reads the audit log: a `PATCH /tickets/{id}` that sent `category`, `priority` or `group_id`, or an earlier AI decision, after the suggestion was created.
 
+### Duplicate tickets: `POST /tickets/similar` and `GET /tickets/{ticket_id}/similar`
+
+Recent open tickets that look like the same problem (#70), by vector similarity: no LLM call. Body for `POST`: `{ "title": "...", "description": "..." }` (title 3 to 200 characters). Both return a list, best match first (at most 5):
+
+```json
+[
+  { "id": 17, "number": "INC-1017", "title": "Can't sign in to SAP", "status": "assigned",
+    "created_at": "2026-11-26T09:12:00Z", "score": 0.81 }
+]
+```
+
+- **Duplicate** means a cosine similarity of **0.60 or more** with an open ticket from the last 30 days. The threshold was measured on `docs/eval/duplicate_pairs.json`: it caught 8 of 10 duplicate pairs with no false alarms.
+- **Employees only see their own tickets** ("you already reported this"); agents and admins see all. `GET` returns `404` for a ticket the caller can't see, and `[]` for a ticket the AI worker hasn't embedded yet.
+- Tickets are embedded by the AI worker (masked text, the KB's MiniLM model). `python -m app.workers.ai --embed-missing` embeds older open tickets (no LLM calls).
+- Suggestions only: tickets are never merged or closed automatically.
 ### `POST /tickets/{ticket_id}/ai-suggestion/feedback`
 
 Thumbs up or down from an agent, with an optional comment. Each agent has one vote per suggestion; voting again changes it.
