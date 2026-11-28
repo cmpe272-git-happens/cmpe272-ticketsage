@@ -8,8 +8,8 @@ import sqlalchemy as sa
 from alembic import op
 from pgvector.sqlalchemy import Vector
 
-revision = "0007_ticket_embeddings"
-down_revision = "0006_workflow_fields"
+revision = "0008_ticket_embeddings"
+down_revision = "0007_ai_feedback"
 branch_labels = None
 depends_on = None
 

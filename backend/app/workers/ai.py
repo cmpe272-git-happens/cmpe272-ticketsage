@@ -204,11 +204,6 @@ class AIWorker:
             # For duplicate detection (#70): local model, no LLM call.
             embed_ticket(session, ticket_id, masked_ticket(session, ticket), self._embedder)
 
-            text = masked_ticket(session, ticket)
-            classification = classify(text, self._classify_llm)
-            resolution = suggest_resolution(
-                session, text, self._embedder, self._rag_llm, role=Role.AGENT
-            )
             injection = check_injection(f"{ticket.title}\n{ticket.description}")
             if injection.flagged:
                 # Never sent to the LLM: the agent triages it by hand (#66).
