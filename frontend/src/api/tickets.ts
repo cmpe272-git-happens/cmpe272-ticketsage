@@ -1,5 +1,6 @@
 import { apiRequest } from './client'
 import type {
+  ApprovalRequest,
   Comment,
   CommentCreate,
   SupportGroup,
@@ -60,6 +61,11 @@ export function listComments(ticketId: number): Promise<Comment[]> {
 
 export function addComment(ticketId: number, comment: CommentCreate): Promise<Comment> {
   return apiRequest<Comment>(`/tickets/${ticketId}/comments`, { method: 'POST', body: comment })
+}
+
+/** A manager approves or rejects a service request (admins only). */
+export function decideApproval(ticketId: number, request: ApprovalRequest): Promise<Ticket> {
+  return apiRequest<Ticket>(`/tickets/${ticketId}/approval`, { method: 'POST', body: request })
 }
 
 export function listGroups(): Promise<SupportGroup[]> {
