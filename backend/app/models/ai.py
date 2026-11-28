@@ -103,6 +103,7 @@ class TicketEmbedding(Base):
     embedding_model: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
+
 class AIFeedbackRecord(Base):
     """An agent's thumbs up / down on a suggestion. One per agent; voting again replaces it."""
 
