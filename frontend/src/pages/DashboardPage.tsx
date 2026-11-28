@@ -143,6 +143,11 @@ export function DashboardPage() {
               >
                 <div className="h-full rounded-full" style={{ width: `${acceptance}%`, backgroundColor: BAR }} />
               </div>
+              <p className="mt-2 text-xs text-slate-500">
+                {stats.ai_decisions
+                  ? `of ${numberFormat.format(stats.ai_decisions)} AI ${stats.ai_decisions === 1 ? 'suggestion' : 'suggestions'} decided`
+                  : 'No AI suggestions decided yet'}
+              </p>
             </StatTile>
             <StatTile label="Resolved or closed" value={numberFormat.format(count(['resolved', 'closed']))} />
           </div>

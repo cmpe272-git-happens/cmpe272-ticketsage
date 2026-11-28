@@ -769,6 +769,7 @@ export const db = {
       ai_acceptance_rate: decided.length
         ? decided.filter((s) => s.decision === 'accepted').length / decided.length
         : 0,
+      ai_decisions: decided.length,
     }
   },
 

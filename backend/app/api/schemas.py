@@ -102,7 +102,10 @@ class StatsResponse(BaseModel):
     by_status: dict[str, int]
     by_priority: dict[str, int]
     sla_breaches: int
+    # accepted / (accepted + overridden); 0.0 when no AI suggestion has been decided yet.
     ai_acceptance_rate: float
+    # How many AI suggestions agents have accepted or overridden (the rate's denominator).
+    ai_decisions: int = 0
 
 
 class ApprovalRequest(BaseModel):
