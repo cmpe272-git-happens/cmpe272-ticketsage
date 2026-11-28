@@ -33,6 +33,7 @@ The CI workflow (`.github/workflows/ci.yml`) runs on every pull request and ever
 - **Backend:** ruff, then pytest against Postgres 16 with pgvector
 - **Backend coverage:** pytest-cov publishes `coverage.xml` as the `backend-coverage` CI artifact.
 - **Frontend:** the four checks above
+- **End-to-end:** the Playwright tests below, in Chromium against the mock API; a failed run uploads the `playwright-report` artifact (screenshots and traces)
 
 ![CI run on main](ci-run-main.png)
 
