@@ -8,6 +8,7 @@ import { useGroups } from '../api/useGroups'
 import { useAuth } from '../auth/useAuth'
 import { AIPanel } from '../components/tickets/AIPanel'
 import { CommentThread } from '../components/tickets/CommentThread'
+import { PossibleDuplicates } from '../components/tickets/SimilarTickets'
 import { TicketActions } from '../components/tickets/TicketActions'
 import { Alert } from '../components/ui/Alert'
 import { PriorityBadge, SlaBadge, StatusBadge } from '../components/ui/Badge'
@@ -103,6 +104,8 @@ export function TicketDetailPage() {
           </section>
 
           {staff && <AIPanel ticket={ticket} user={user!} />}
+
+          {staff && <PossibleDuplicates ticket={ticket} />}
 
           <CommentThread ticket={ticket} user={user!} />
         </div>
