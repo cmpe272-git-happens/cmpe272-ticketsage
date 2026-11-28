@@ -21,6 +21,7 @@ from app.db import get_db
 from app.events import EventType
 from app.events.publisher import PublishError, publish
 from app.metrics import TICKETS_CREATED
+from app.models.ai import AISuggestionRecord
 from app.models.core import SLAPolicy, SupportGroup, Ticket, TicketComment, User
 from app.security import current_user, require_roles
 from app.services.tickets import audit, can_change_status, change_status
@@ -182,11 +183,23 @@ def stats(
         db.scalar(select(func.count()).select_from(Ticket).where(Ticket.sla_breached.is_(True)))
         or 0
     )
+    # Agents' decisions on AI suggestions (#185). Only decided suggestions count: pending,
+    # failed and not yet decided ones are left out.
+    decisions = dict(
+        db.execute(
+            select(AISuggestionRecord.decision, func.count())
+            .where(AISuggestionRecord.decision.is_not(None))
+            .group_by(AISuggestionRecord.decision)
+        ).all()
+    )
+    accepted = decisions.get("accepted", 0)
+    decided = accepted + decisions.get("overridden", 0)
     return StatsResponse(
         by_status={str(key): count for key, count in status_rows},
         by_priority={str(key): count for key, count in priority_rows},
         sla_breaches=breached,
-        ai_acceptance_rate=0.0,
+        ai_acceptance_rate=accepted / decided if decided else 0.0,
+        ai_decisions=decided,
     )
 
 

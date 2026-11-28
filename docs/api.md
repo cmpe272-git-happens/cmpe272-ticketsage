@@ -41,10 +41,18 @@ Returns `200` with `{ "access_token": "...", "token_type": "bearer", "user": Use
 | `GET` | `/tickets/queues/{group_id}` | Agent/admin queue for a support group. |
 | `POST` | `/tickets/{id}/approval` | Admin manager approves or rejects a service request with `{ "decision": "approve", "note": "..." }`; records workflow status and audit history. |
 | `GET` | `/tickets/{id}/workflow` | Read the service-request workflow status and Camunda instance id. |
+| `GET` | `/tickets/stats` | Admin only. Dashboard numbers: see "Dashboard stats" below. |
 | `GET` | `/audit` | Admin only. Audit log, newest first: `{ "items": [AuditEntry], "total": 132 }`. Filters: `ticket_number` (any case), `actor_id`, `actor_type` (`human`, or `system` for entries with no person: AI suggestions and SLA breaches), `limit` (1 to 200, default 50) and `offset`. |
 | `GET` | `/audit/actors` | Admin only. The people who appear in the audit log, by name, for the viewer's filter. |
 
 An `AuditEntry` has `id`, `created_at`, `action` (such as `ticket.status_changed` or `ai_suggestion.accepted`), `actor_id`, `actor_name` and `actor_role` (all `null` for the system), `entity_type`, `entity_id`, `ticket_number` and `details` (the JSON the action recorded, such as `{"from": "new", "to": "assigned"}`).
+
+### Dashboard stats
+
+`GET /tickets/stats` returns `by_status` and `by_priority` (ticket counts), `sla_breaches`, and:
+
+- `ai_acceptance_rate`: accepted ÷ (accepted + overridden), from the agents' decisions on AI suggestions (0 to 1). Only decided suggestions count: pending, failed and not yet decided ones are left out. `0.0` when nothing has been decided yet.
+- `ai_decisions`: how many AI suggestions were accepted or overridden, so the dashboard can tell "0% of 0" from "0% of 12".
 
 Validation errors use FastAPI's `422` response. Missing or inaccessible tickets return `404`; invalid lifecycle transitions return `409`; insufficient role returns `403`. Service requests use Camunda when available and fall back to the tracked in-app workflow status when Camunda is unavailable.
 

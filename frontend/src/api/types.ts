@@ -143,8 +143,10 @@ export interface TicketStats {
   by_status: Partial<Record<TicketStatus, number>>
   by_priority: Partial<Record<TicketPriority, number>>
   sla_breaches: number
-  /** 0 to 1 */
+  /** accepted / (accepted + overridden), 0 to 1; 0 when nothing has been decided. */
   ai_acceptance_rate: number
+  /** AI suggestions accepted or overridden so far (the rate's denominator). */
+  ai_decisions: number
 }
 
 // Audit log (admin only): backend/app/api/audit.py
