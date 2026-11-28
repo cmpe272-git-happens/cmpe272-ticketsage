@@ -57,6 +57,10 @@ export interface Ticket {
   status: TicketStatus
   requester_id: number
   assignee_id: number | null
+  /** People's names (#187); the UI falls back to "#id" if one is missing. */
+  requester_name?: string | null
+  /** null when unassigned. */
+  assignee_name?: string | null
   group_id: number | null
   sla_due_at: string | null
   created_at: string
@@ -117,6 +121,7 @@ export interface Comment {
   id: number
   ticket_id: number
   author_id: number
+  author_name?: string | null
   body: string
   /** Internal notes are for support staff only. */
   is_internal: boolean

@@ -13,7 +13,7 @@ import { TicketActions } from '../components/tickets/TicketActions'
 import { Alert } from '../components/ui/Alert'
 import { PriorityBadge, SlaBadge, StatusBadge, WorkflowBadge } from '../components/ui/Badge'
 import { Spinner } from '../components/ui/Spinner'
-import { assigneeLabel, CATEGORY_LABELS, formatDateTime, TYPE_LABELS } from '../lib/labels'
+import { assigneeLabel, CATEGORY_LABELS, formatDateTime, requesterLabel, TYPE_LABELS } from '../lib/labels'
 import { isSupportStaff } from '../lib/lifecycle'
 import { hasApproval } from '../lib/workflow'
 
@@ -122,10 +122,8 @@ export function TicketDetailPage() {
               <Field label="Support group">
                 {groupName(ticket.group_id) ?? <span className="text-slate-400">Not routed</span>}
               </Field>
-              <Field label="Assignee">{assigneeLabel(ticket.assignee_id, user!.id)}</Field>
-              <Field label="Requester">
-                {ticket.requester_id === user!.id ? 'You' : `Employee #${ticket.requester_id}`}
-              </Field>
+              <Field label="Assignee">{assigneeLabel(ticket.assignee_id, user!.id, ticket.assignee_name)}</Field>
+              <Field label="Requester">{requesterLabel(ticket, user!.id)}</Field>
               <Field label="SLA due">
                 {ticket.sla_due_at ? formatDateTime(ticket.sla_due_at) : <span className="text-slate-400">—</span>}
               </Field>

@@ -57,6 +57,9 @@ class TicketResponse(BaseModel):
     status: TicketStatus
     requester_id: int
     assignee_id: int | None
+    # People's names, so the UI needn't show "#12" (#187). Never sent to the LLM.
+    requester_name: str | None = None
+    assignee_name: str | None = None
     group_id: int | None
     sla_due_at: datetime | None
     created_at: datetime
@@ -76,6 +79,7 @@ class CommentResponse(BaseModel):
     id: int
     ticket_id: int
     author_id: int
+    author_name: str | None = None
     body: str
     is_internal: bool
     created_at: datetime
