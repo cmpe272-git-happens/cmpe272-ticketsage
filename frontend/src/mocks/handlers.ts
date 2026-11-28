@@ -7,6 +7,7 @@
 import { delay, http, HttpResponse } from 'msw'
 
 import type {
+  ApprovalRequest,
   AuditActorType,
   CommentCreate,
   LoginRequest,
@@ -176,6 +177,19 @@ export const handlers = [
         user,
       )
       return HttpResponse.json(ticket, { status: 201 })
+    }),
+  ),
+
+  http.post(
+    url('/tickets/:id/approval'),
+    authed(async ({ request, params, user }) => {
+      const body = await jsonBody<ApprovalRequest>(request)
+      if (body.decision !== 'approve' && body.decision !== 'reject') {
+        return validationError('decision', "String should match pattern '^(approve|reject)$'")
+      }
+      const note = typeof body.note === 'string' ? body.note : ''
+      if (note.length < 1 || note.length > 2000) return validationError('note', 'Note must be 1 to 2000 characters')
+      return HttpResponse.json(db.decideApproval(ticketId(params), { decision: body.decision, note }, user))
     }),
   ),
 

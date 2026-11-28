@@ -9,6 +9,7 @@ import type {
   AIClassification,
   AIResolution,
   AISuggestion,
+  ApprovalRequest,
   AuditEntry,
   AuditFilters,
   AuditPage,
@@ -22,6 +23,7 @@ import type {
   TicketStats,
   TicketUpdate,
   User,
+  WorkflowStatus,
 } from '../api/types'
 import { canTransition, isOpen, isSupportStaff } from '../lib/lifecycle'
 import { MOCK_GROUPS, MOCK_PASSWORD, MOCK_USERS } from './accounts'
@@ -62,7 +64,17 @@ function group(id: number) {
   return MOCK_GROUPS.find((g) => g.id === id)!
 }
 
-type TicketSeed = Omit<Ticket, 'id' | 'number' | 'sla_due_at'>
+type TicketSeed = Omit<Ticket, 'id' | 'number' | 'sla_due_at' | 'workflow_status' | 'workflow_instance_id'>
+
+/** Approval state of the seeded service requests, by ticket id (the rest wait for approval). */
+const SEED_WORKFLOW: Partial<Record<number, WorkflowStatus>> = { 2: 'approved', 5: 'awaiting_approval' }
+
+/** Service requests start the Camunda approval process; incidents need no approval. */
+function workflowFields(type: Ticket['type'], id: number, status?: WorkflowStatus) {
+  return type === 'request'
+    ? { workflow_status: status ?? ('awaiting_approval' as const), workflow_instance_id: `mock-process-${id}` }
+    : { workflow_status: 'not_required' as const, workflow_instance_id: null }
+}
 
 function seedTickets(): Ticket[] {
   const seeds: TicketSeed[] = [
@@ -169,7 +181,13 @@ function seedTickets(): Ticket[] {
 
   return seeds.map((seed, index) => {
     const id = index + 1
-    return { ...seed, id, number: ticketNumber(seed.type, id), sla_due_at: slaDue(seed.created_at, seed.priority) }
+    return {
+      ...seed,
+      id,
+      number: ticketNumber(seed.type, id),
+      sla_due_at: slaDue(seed.created_at, seed.priority),
+      ...workflowFields(seed.type, id, SEED_WORKFLOW[id]),
+    }
   })
 }
 
@@ -609,9 +627,11 @@ export const db = {
       created_at: createdAt,
       resolved_at: null,
       closed_at: null,
+      ...workflowFields(input.type, id),
     }
     tickets.push(ticket)
     audit(requester.id, 'ticket.created', id, { number: ticket.number })
+    if (ticket.type === 'request') audit(null, 'workflow.started', id, { status: ticket.workflow_status })
 
     // TicketCreated starts AI triage: a pending suggestion that is ready a few seconds later.
     const suggestionId = nextId(suggestions)
@@ -799,6 +819,17 @@ export const db = {
       decided_by: user.id,
       decided_at: new Date().toISOString(),
     } satisfies Partial<AISuggestion>)
+  },
+
+  /** POST /tickets/{id}/approval, like approve_ticket in backend/app/api/tickets.py. */
+  decideApproval(ticketId: number, request: ApprovalRequest, user: User): Ticket {
+    requireAdmin(user)
+    const ticket = tickets.find((t) => t.id === ticketId)
+    if (!ticket || ticket.type !== 'request') throw new MockApiError(404, 'Service request not found')
+    const approved = request.decision === 'approve'
+    ticket.workflow_status = approved ? 'approved' : 'rejected'
+    audit(user.id, approved ? 'workflow.approved' : 'workflow.rejected', ticketId, { note: request.note })
+    return ticket
   },
 
   /** GET /audit: newest first, like backend/app/api/audit.py. */

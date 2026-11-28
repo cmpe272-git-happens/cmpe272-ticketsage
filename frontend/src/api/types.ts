@@ -62,6 +62,31 @@ export interface Ticket {
   created_at: string
   resolved_at: string | null
   closed_at: string | null
+  /** Manager approval of a service request; "not_required" for incidents. */
+  workflow_status: WorkflowStatus
+  /** The Camunda process instance; null when Camunda was unavailable (in-app fallback). */
+  workflow_instance_id: string | null
+}
+
+/**
+ * Service-request approval (backend/app/api/tickets.py, app/workers/camunda.py). Requests start
+ * in "awaiting_approval" (Camunda) or "fallback_pending" (Camunda unavailable, tracked in-app);
+ * the Camunda worker marks overdue ones "escalated" and finished ones "fulfilled" or "closed".
+ */
+export type WorkflowStatus =
+  | 'not_required'
+  | 'awaiting_approval'
+  | 'fallback_pending'
+  | 'escalated'
+  | 'approved'
+  | 'rejected'
+  | 'fulfilled'
+  | 'closed'
+
+/** POST /tickets/{id}/approval (admins). The note is required and kept in the audit log. */
+export interface ApprovalRequest {
+  decision: 'approve' | 'reject'
+  note: string
 }
 
 export interface TicketCreate {
