@@ -71,7 +71,7 @@ function QueueTable({ tickets, viewerId }: { tickets: Ticket[]; viewerId: number
                 {groupName(ticket.group_id) ?? <span className="text-slate-400">Not routed</span>}
               </td>
               <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                {assigneeLabel(ticket.assignee_id, viewerId)}
+                {assigneeLabel(ticket.assignee_id, viewerId, ticket.assignee_name)}
               </td>
               <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                 <time dateTime={ticket.created_at}>{formatDateTime(ticket.created_at)}</time>

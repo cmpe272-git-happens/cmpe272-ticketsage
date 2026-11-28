@@ -20,10 +20,13 @@ Returns `200` with `{ "access_token": "...", "token_type": "bearer", "user": Use
   "title": "VPN is unavailable", "description": "VPN fails after login",
   "category": "network", "priority": "high", "status": "new",
   "requester_id": 1, "assignee_id": null, "group_id": null,
+  "requester_name": "Elena Rossi", "assignee_name": null,
   "sla_due_at": "2026-11-19T20:00:00Z", "created_at": "2026-11-19T18:00:00Z",
   "resolved_at": null, "closed_at": null
 }
 ```
+
+`requester_name` and `assignee_name` are the people's names (`assignee_name` is `null` when unassigned), so the UI can show "Elena Rossi" instead of "#12"; the id fields stay. Comments likewise have `author_id` and `author_name`. Names are never sent to the LLM (the AI masks the requester's name first).
 
 `type` is `incident` or `request`; category is `access`, `software`, `hardware`, `network`, `email`, `cloud`, `security` or `other`; priority is `low`, `medium`, `high` or `critical`; status is `new`, `assigned`, `in_progress`, `resolved`, `closed` or `escalated`.
 

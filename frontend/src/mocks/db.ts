@@ -477,6 +477,19 @@ let selfService = { shown: 0, solved: 0 }
 /** When each pending suggestion becomes ready (mock AI latency). */
 let readyAt = new Map<number, number>()
 
+function userName(id: number | null): string | null {
+  return id === null ? null : (MOCK_USERS.find((user) => user.id === id)?.name ?? null)
+}
+
+/** The names the backend adds to tickets and comments (#187). */
+export function withNames(ticket: Ticket): Ticket {
+  return { ...ticket, requester_name: userName(ticket.requester_id), assignee_name: userName(ticket.assignee_id) }
+}
+
+export function withAuthor(comment: Comment): Comment {
+  return { ...comment, author_name: userName(comment.author_id) }
+}
+
 function nextId(rows: Array<{ id: number }>): number {
   return Math.max(0, ...rows.map((row) => row.id)) + 1
 }
