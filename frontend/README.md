@@ -21,10 +21,12 @@ No backend running? Use the mock API instead (next section).
 | Page | Who | What |
 |---|---|---|
 | `/tickets` My tickets | everyone | Tickets you raised |
-| `/tickets/new` New ticket | everyone | Incident or service request; category and priority optional for AI triage |
-| `/tickets/:id` Ticket detail | requester, agents, admins | Fields, SLA, comments. Agents also get the AI panel (accept / override), lifecycle buttons, "Assign to me", triage and internal notes |
+| `/tickets/new` New ticket | everyone | Incident or service request; category and priority optional for AI triage; self-service answers from the knowledge base while you type |
+| `/tickets/:id` Ticket detail | requester, agents, admins | Fields, SLA, comments, and a service request's manager approval. Agents also get the AI panel (accept / override), lifecycle buttons, "Assign to me", triage and internal notes; admins can approve or reject a request here |
 | `/queue` Queue | agents, admins | Open tickets sorted by SLA urgency; filter by group, unrouted or assigned to me |
 | `/dashboard` Dashboard | admins | Open tickets, SLA breaches, AI acceptance rate, tickets by status and priority |
+| `/approvals` Approvals | admins | Service requests waiting for an IT manager, oldest first; approve or reject each with a note (Camunda, or the in-app fallback) |
+| `/audit` Audit log | admins | Every ticket change, AI suggestion and decision; filter by ticket, person, or people vs AI and system |
 
 After sign-in, each role lands on its own home page: employees on My tickets, agents on the queue, admins on the dashboard. The API enforces the same role rules with `403`s; the UI just hides what a role can't use.
 

@@ -1,6 +1,7 @@
-import type { Ticket, TicketPriority, TicketStatus } from '../../api/types'
+import type { Ticket, TicketPriority, TicketStatus, WorkflowStatus } from '../../api/types'
 import { formatDateTime, PRIORITY_LABELS, STATUS_LABELS } from '../../lib/labels'
 import { formatDuration, slaState } from '../../lib/sla'
+import { WORKFLOW_LABELS } from '../../lib/workflow'
 
 const pill = 'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset'
 
@@ -73,4 +74,20 @@ export function SlaBadge({ ticket }: { ticket: SlaTicket }) {
         </span>
       )
   }
+}
+
+const workflowStyles: Record<WorkflowStatus, string> = {
+  not_required: 'bg-slate-50 text-slate-600 ring-slate-500/20',
+  awaiting_approval: 'bg-amber-50 text-amber-800 ring-amber-600/20',
+  fallback_pending: 'bg-amber-50 text-amber-800 ring-amber-600/20',
+  escalated: 'bg-red-50 text-red-700 ring-red-600/20',
+  approved: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  rejected: 'bg-slate-100 text-slate-700 ring-slate-500/20',
+  fulfilled: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  closed: 'bg-slate-100 text-slate-600 ring-slate-500/20',
+}
+
+/** Manager approval of a service request. Shown only for requests that have one. */
+export function WorkflowBadge({ status }: { status: WorkflowStatus }) {
+  return <span className={`${pill} ${workflowStyles[status]}`}>{WORKFLOW_LABELS[status]}</span>
 }
