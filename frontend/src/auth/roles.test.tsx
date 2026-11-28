@@ -26,7 +26,7 @@ describe('role-based navigation', () => {
     renderApp({ route: '/', signedInAs: 'admin' })
 
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
-    expect(navLinks()).toEqual(['Dashboard', 'Queue', 'Audit log', 'My tickets', 'New ticket'])
+    expect(navLinks()).toEqual(['Dashboard', 'Approvals', 'Queue', 'Audit log', 'My tickets', 'New ticket'])
   })
 
   it('keeps employees out of the agent queue', async () => {
@@ -37,7 +37,7 @@ describe('role-based navigation', () => {
     expect(navLinks()).toEqual(['My tickets', 'New ticket'])
   })
 
-  it.each(['/dashboard', '/audit'])('keeps agents out of the admin page %s', async (route) => {
+  it.each(['/dashboard', '/audit', '/approvals'])('keeps agents out of the admin page %s', async (route) => {
     renderApp({ route, signedInAs: 'agent' })
 
     expect(await screen.findByRole('heading', { name: "You don't have access to this page" })).toBeInTheDocument()
