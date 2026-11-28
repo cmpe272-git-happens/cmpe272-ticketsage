@@ -43,6 +43,7 @@ from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from app.ai.classify import build_ticket_text, classify
+from app.ai.duplicates import embed_missing, embed_ticket
 from app.ai.injection import check_injection, rejected_for_injection
 from app.ai.llm.base import LLM
 from app.ai.rag import suggest_resolution
@@ -200,6 +201,9 @@ class AIWorker:
             record = latest or start_suggestion(session, ticket_id)
             session.commit()  # the AI panel now shows "AI is analysing this ticket"
 
+            # For duplicate detection (#70): local model, no LLM call.
+            embed_ticket(session, ticket_id, masked_ticket(session, ticket), self._embedder)
+
             injection = check_injection(f"{ticket.title}\n{ticket.description}")
             if injection.flagged:
                 # Never sent to the LLM: the agent triages it by hand (#66).
@@ -322,6 +326,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Triage every open ticket that has no suggestion yet, then exit",
     )
     parser.add_argument(
+        "--embed-missing",
+        action="store_true",
+        help="Embed open tickets that have no embedding yet (duplicate detection), then exit."
+        " No LLM calls",
+    )
+    parser.add_argument(
         "--confirm",
         action="store_true",
         help="Needed for --backfill with a real LLM (about 2 calls per ticket)",
@@ -345,6 +355,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     provider = settings.llm_provider.strip().lower()
     logger.info("AI worker using LLM provider %s", provider)
 
+    if args.embed_missing:
+        with SessionLocal() as session:
+            done = embed_missing(session, worker._embedder, masked_ticket)
+        logger.info("Embedded %d open ticket(s) for duplicate detection", done)
+        return 0
     if args.backfill:
         if provider != "fake" and not args.confirm:
             logger.error(
