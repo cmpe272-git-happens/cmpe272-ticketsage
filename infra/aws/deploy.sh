@@ -89,6 +89,10 @@ compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTG
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS workflow_status varchar(30) NOT NULL DEFAULT 'not_required';
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS workflow_instance_id varchar(100);
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS workflow_started_at timestamptz;
+-- 0010_triage_sla
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS triage_due_at timestamptz;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS triage_warning_sent boolean NOT NULL DEFAULT false;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS triage_breached boolean NOT NULL DEFAULT false;
 SQL
 
 if [[ "$before" != "$target" ]] && ! git diff --quiet "$before" "$target" -- kb/; then

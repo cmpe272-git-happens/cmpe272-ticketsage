@@ -117,6 +117,19 @@ class StatsResponse(BaseModel):
     deflection_rate: float = 0.0
 
 
+class TriageHint(BaseModel):
+    """For the agent queue (#188): an untriaged ticket's triage due time and what the AI
+    suggests. Agents and admins only; employees never see AI suggestions."""
+
+    ticket_id: int
+    triage_due_at: datetime | None
+    triage_breached: bool
+    # The latest AI suggestion's values; None while the AI is pending or if it failed.
+    ai_category: TicketCategory | None = None
+    ai_priority: TicketPriority | None = None
+    ai_support_group_id: int | None = None
+
+
 class ApprovalRequest(BaseModel):
     decision: str = Field(pattern="^(approve|reject)$")
     note: str = Field(min_length=1, max_length=2000)
