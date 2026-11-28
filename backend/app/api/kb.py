@@ -9,6 +9,8 @@ import logging
 import threading
 import time
 from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from functools import lru_cache
 from typing import Annotated
 
@@ -18,8 +20,9 @@ from sqlalchemy.orm import Session
 from app.ai.classify import build_ticket_text
 from app.ai.injection import check_injection
 from app.ai.llm.base import LLM
-from app.ai.rag import SELF_SERVICE_PROMPT_VERSION, suggest_resolution
+from app.ai.rag import SELF_SERVICE_PROMPT_VERSION, generate_answer, retrieve_sources
 from app.ai.schemas import SelfServiceAnswer, SelfServiceRequest, StatusReason
+from app.config import get_settings
 from app.db import get_db
 from app.kb.embeddings import Embedder
 from app.models.core import User
@@ -85,6 +88,27 @@ def get_self_service_llm() -> LLM:
     return get_rag_llm()
 
 
+def get_self_service_timeout() -> float:
+    """Seconds a whole self-service request may take, search and LLM included (#184)."""
+    return get_settings().self_service_timeout_seconds
+
+
+def _answer_within(seconds: float, *args, **kwargs):
+    """Run generate_answer(), giving up after ``seconds``; None if it took too long.
+
+    The LLM call runs in its own thread, which needs no database session, so a stuck call
+    can finish in the background without holding up the request. The SDK's own timeout
+    (LLM_TIMEOUT_SECONDS) still ends it eventually.
+    """
+    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="self-service")
+    try:
+        return executor.submit(generate_answer, *args, **kwargs).result(timeout=max(0.0, seconds))
+    except FutureTimeout:
+        return None
+    finally:
+        executor.shutdown(wait=False)
+
+
 @router.post("/suggest", response_model=SelfServiceAnswer)
 def suggest(
     request: SelfServiceRequest,
@@ -93,9 +117,12 @@ def suggest(
     embedder: Annotated[Embedder, Depends(get_embedder)],
     llm: Annotated[LLM, Depends(get_self_service_llm)],
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    timeout: Annotated[float, Depends(get_self_service_timeout)],
 ) -> SelfServiceAnswer:
     """Suggest a fix from public KB documents. Any signed-in user; 422 for text outside
-    10 to 2000 characters, 429 if the user asks too often."""
+    10 to 2000 characters, 429 if the user asks too often. Gives up after ``timeout``
+    seconds with ``timed_out``, so the form never waits forever."""
+    started = time.monotonic()
     wait = limiter.retry_after(user.id)
     if wait is not None:
         raise HTTPException(
@@ -120,9 +147,17 @@ def suggest(
         usernames=[user.email.split("@")[0]] if user.email else [],
     )
     # Always as an employee: only documents for everyone, whoever is asking.
-    result = suggest_resolution(
-        db, text, embedder, llm, role=Role.EMPLOYEE, prompt_version=SELF_SERVICE_PROMPT_VERSION
+    sources = retrieve_sources(db, text, embedder, role=Role.EMPLOYEE)
+    result = _answer_within(
+        timeout - (time.monotonic() - started),
+        text,
+        sources,
+        llm,
+        prompt_version=SELF_SERVICE_PROMPT_VERSION,
     )
+    if result is None:
+        logger.warning("Self-service gave up after %.0f s", timeout)
+        return SelfServiceAnswer(answer=None, sources=[], status_reason=StatusReason.TIMED_OUT)
     # Counts and ids only; never the employee's text or the answer.
     logger.info(
         "Self-service %s: cited %s, %d+%d tokens, %.0f ms",

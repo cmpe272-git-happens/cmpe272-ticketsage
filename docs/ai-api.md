@@ -327,7 +327,8 @@ Self-service answers while an employee types a new ticket. Searches **only `publ
 - **Only documents for everyone**, whoever calls it (agents too), so runbooks and past tickets never appear on the submit form.
 - The text is masked first (including the caller's own name and username); nothing is stored, because no ticket exists yet.
 - The answer is written **to the employee** ("you"), with the `rag_self_service_v1` prompt; the AI panel keeps the agent prompt `rag_v1`.
-- `status_reason` without an answer: `no_relevant_sources` (nothing matched, or the sources weren't enough; no LLM call when nothing matched), or `llm_error` / `invalid_ai_output` if the AI failed. The form should just let the employee submit, as for `no_relevant_sources`.
+- `status_reason` without an answer: `no_relevant_sources` (nothing matched, or the sources weren't enough; no LLM call when nothing matched), `llm_error` / `invalid_ai_output` if the AI failed, or `timed_out` if the whole request (search and LLM, retries included) took longer than `SELF_SERVICE_TIMEOUT_SECONDS` (default 60). The form should just let the employee submit, as for `no_relevant_sources`.
+- **Time limit:** at most 60 s per request, then `200` with `timed_out` (never a `500`). The form also stops waiting after 60 s, and **Submit is never disabled** by self-service.
 - **Rate limit:** 10 requests per minute per user, then `429` with a `Retry-After` header. Each request can make one LLM call, so the form should only ask after the employee stops typing (for example 800 ms) and once the text is at least 10 characters.
 
 ---
