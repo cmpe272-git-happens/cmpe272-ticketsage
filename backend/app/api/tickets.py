@@ -40,6 +40,21 @@ def emit(event_type: EventType, ticket: Ticket, actor_id: int, data: dict | None
         pass
 
 
+def assignment_data(db: Session, ticket: Ticket, previous_assignee_id: int | None) -> dict:
+    """`TicketAssigned` data as docs/events.md defines it, with the group's name for messages."""
+    group = db.get(SupportGroup, ticket.group_id) if ticket.group_id else None
+    return {
+        "assignee_id": ticket.assignee_id,
+        "group_id": ticket.group_id,
+        "support_group": group.name if group else None,
+        "previous_assignee_id": previous_assignee_id,
+    }
+
+
+def _status_value(value: object) -> str | None:
+    return getattr(value, "value", value)
+
+
 def can_view(ticket: Ticket, user: User) -> bool:
     return user.role in {"agent", "admin"} or ticket.requester_id == user.id
 
@@ -86,7 +101,12 @@ def create_ticket(
     db.commit()
     db.refresh(ticket)
     TICKETS_CREATED.labels(ticket.type).inc()
-    emit(EventType.TICKET_CREATED, ticket, user.id, {"title": ticket.title, "type": ticket.type})
+    emit(
+        EventType.TICKET_CREATED,
+        ticket,
+        user.id,
+        {"title": ticket.title, "type": ticket.type, "number": ticket.number},
+    )
     return ticket
 
 
@@ -289,6 +309,8 @@ def update_ticket(
     if user.role == "employee" and ticket.requester_id != user.id:
         raise HTTPException(status_code=403, detail="Insufficient role")
     changes = request.model_dump(exclude_unset=True)
+    previous_assignee_id, previous_group_id = ticket.assignee_id, ticket.group_id
+    from_status = _status_value(ticket.status)
     if "status" in changes and changes["status"] is not None:
         if not can_change_status(user.role):
             raise HTTPException(status_code=403, detail="Only agents can change ticket status")
@@ -322,22 +344,25 @@ def update_ticket(
     )
     db.commit()
     db.refresh(ticket)
-    if ticket.assignee_id or ticket.group_id:
+    # Only when the assignee or group really changed (#199): every status change on a routed
+    # ticket used to send the requester another "was assigned".
+    if (ticket.assignee_id, ticket.group_id) != (previous_assignee_id, previous_group_id):
         emit(
             EventType.TICKET_ASSIGNED,
             ticket,
             user.id,
-            {"assignee_id": ticket.assignee_id, "group_id": ticket.group_id},
+            assignment_data(db, ticket, previous_assignee_id),
         )
     if request.status:
+        to_status = request.status.value
         event = (
             EventType.TICKET_CLOSED
-            if request.status.value == "closed"
+            if to_status == "closed"
             else EventType.TICKET_RESOLVED
-            if request.status.value == "resolved"
+            if to_status == "resolved"
             else EventType.TICKET_STATUS_CHANGED
         )
-        emit(event, ticket, user.id, {"status": request.status.value})
+        emit(event, ticket, user.id, {"from_status": from_status, "to_status": to_status})
     return ticket
 
 
