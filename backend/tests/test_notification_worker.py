@@ -195,9 +195,12 @@ def test_lookup_reads_requester_and_assignee_from_tickets(connection):
             pytest.skip("the tickets table exists in this database")
         # Stand-in for the real table (Week 1 task 12); dropped by the rollback.
         session.execute(
-            text("CREATE TABLE tickets (id int PRIMARY KEY, requester_id int, assignee_id int)")
+            text(
+                "CREATE TABLE tickets"
+                " (id int PRIMARY KEY, number text, requester_id int, assignee_id int)"
+            )
         )
-        session.execute(text("INSERT INTO tickets VALUES (1, 10, NULL)"))
+        session.execute(text("INSERT INTO tickets VALUES (1, 'INC-1001', 10, NULL)"))
 
-        assert lookup_ticket_participants(session, 1) == TicketParticipants(10, None)
+        assert lookup_ticket_participants(session, 1) == TicketParticipants(10, None, "INC-1001")
         assert lookup_ticket_participants(session, 2) is None

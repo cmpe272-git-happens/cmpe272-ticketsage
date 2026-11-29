@@ -9,7 +9,7 @@ from app.ai.decisions import DecisionError, DecisionOutcome, decide
 from app.ai.feedback import FeedbackError, give_feedback, with_feedback
 from app.ai.schemas import AcceptRequest, AISuggestion, FeedbackRequest, OverrideRequest
 from app.ai.suggestions import latest_suggestion
-from app.api.tickets import emit
+from app.api.tickets import assignment_data, emit
 from app.db import get_db
 from app.events import EventType
 from app.models.core import Ticket, User
@@ -89,10 +89,11 @@ def _decide(
     db.commit()
     if outcome.group_changed:
         ticket = db.get(Ticket, ticket_id)
+        # Accepting or overriding routes the ticket to a group; the assignee stays the same.
         emit(
             EventType.TICKET_ASSIGNED,
             ticket,
             user.id,
-            {"assignee_id": ticket.assignee_id, "group_id": ticket.group_id},
+            assignment_data(db, ticket, ticket.assignee_id),
         )
     return with_feedback(db, outcome.suggestion, user.id)

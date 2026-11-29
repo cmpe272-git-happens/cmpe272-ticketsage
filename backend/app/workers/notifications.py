@@ -42,10 +42,11 @@ RECEIVE_ERROR_BACKOFF_SECONDS = 5.0
 
 @dataclass(frozen=True)
 class TicketParticipants:
-    """The people on a ticket who may be notified."""
+    """The people on a ticket who may be notified, and the number messages show."""
 
     requester_id: int | None
     assignee_id: int | None
+    number: str | None = None
 
 
 @dataclass(frozen=True)
@@ -59,7 +60,7 @@ TicketLookup = Callable[[Session, int], TicketParticipants | None]
 
 
 def lookup_ticket_participants(session: Session, ticket_id: int) -> TicketParticipants | None:
-    """Read the requester and assignee from the tickets table.
+    """Read the requester, assignee and ticket number from the tickets table.
 
     Returns None while the tickets table doesn't exist yet (Week 1 task 12), so events
     that need it are logged but notify nobody until then.
@@ -67,9 +68,10 @@ def lookup_ticket_participants(session: Session, ticket_id: int) -> TicketPartic
     if session.execute(text("SELECT to_regclass('tickets')")).scalar() is None:
         return None
     row = session.execute(
-        text("SELECT requester_id, assignee_id FROM tickets WHERE id = :id"), {"id": ticket_id}
+        text("SELECT requester_id, assignee_id, number FROM tickets WHERE id = :id"),
+        {"id": ticket_id},
     ).first()
-    return TicketParticipants(row.requester_id, row.assignee_id) if row else None
+    return TicketParticipants(row.requester_id, row.assignee_id, row.number) if row else None
 
 
 def _status_label(status: Any) -> str:
@@ -85,7 +87,12 @@ def plan_notifications(
     "ticket received" confirmation a requester gets on TicketCreated.
     """
     data = event.data
-    ticket = f"#{event.ticket_id}"
+    # The number people see on every page (INC-1025); the id only if the number is unknown.
+    ticket = (
+        (participants.number if participants else None)
+        or data.get("number")
+        or f"#{event.ticket_id}"
+    )
     requester = participants.requester_id if participants else None
     assignee = participants.assignee_id if participants else None
     planned: list[tuple[int | None, str]] = []
@@ -98,14 +105,29 @@ def plan_notifications(
             return _dedupe([(requester_id, f"We received your ticket {ticket}{about}.")])
         case EventType.TICKET_ASSIGNED:
             group = data.get("support_group")
-            planned.append((data.get("assignee_id"), f"Ticket {ticket} was assigned to you."))
-            planned.append(
-                (requester, f"Your ticket {ticket} was assigned to {group or 'a support agent'}.")
+            assignee_id = data.get("assignee_id")
+            new_assignee = assignee_id is not None and (
+                "previous_assignee_id" not in data
+                or assignee_id != data.get("previous_assignee_id")
             )
+            if new_assignee:
+                planned.append((assignee_id, f"Ticket {ticket} was assigned to you."))
+                planned.append(
+                    (
+                        requester,
+                        f"Your ticket {ticket} was assigned to {group or 'a support agent'}.",
+                    )
+                )
+            else:
+                # Only the group changed, e.g. an agent accepted the AI's routing.
+                planned.append(
+                    (requester, f"Your ticket {ticket} was routed to {group or 'a support team'}.")
+                )
         case EventType.TICKET_STATUS_CHANGED:
             to_status = data.get("to_status")
-            # TicketResolved / TicketClosed carry the outcome, so don't notify twice.
-            if to_status not in ("resolved", "closed"):
+            # TicketResolved / TicketClosed carry the outcome and TicketAssigned already says
+            # who took it, so don't notify twice.
+            if to_status not in ("resolved", "closed", "assigned"):
                 planned.append(
                     (requester, f"Your ticket {ticket} is now {_status_label(to_status)}.")
                 )
