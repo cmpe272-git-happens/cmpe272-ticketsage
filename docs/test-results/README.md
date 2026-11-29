@@ -63,9 +63,47 @@ To reproduce the backend coverage report locally:
       # Against a running stack (Docker Compose, seeded, KB ingested):
       E2E_BASE_URL=http://localhost:5173 npm run e2e
 
+## Backend: AI, RAG and KB tests (pytest)
+
+![AI, RAG and KB tests](ai-tests.png)
+
+- **Commit:** `main` @ `2cdeeae`, Nov 29, 2026
+- **Result:** **327 of 327 tests passed** in 18 test files (10.7 s), against Postgres 16 with pgvector
+- **No paid API calls:** the LLM is a fake (`LLM_PROVIDER=fake`), so the tests need no API key; the MiniLM embedding model runs locally
+- **What the tests cover:**
+  - masking personal data and secrets before the LLM (`test_pii`) and the prompt-injection filter (`test_injection`)
+  - classification: structured output, retry on invalid output, low confidence flagged for review (`test_classify`)
+  - RAG: the 0.35 score cut-off, at most 5 sources, citations checked, no answer when nothing matches (`test_rag`)
+  - KB ingestion and search, filtered by role (`test_kb_ingest_search`), and self-service answers (`test_kb_suggest`)
+  - the AI worker, saved suggestions, accept / override, thumbs up / down (`test_ai_*`)
+  - duplicate detection, the OpenAI and Anthropic adapters (mocked), and the evaluation scoring
+- **Reproduce** (with an empty test database):
+
+      cd backend
+      LLM_PROVIDER=fake pytest tests/test_ai_*.py tests/test_classify.py tests/test_rag.py \
+        tests/test_kb_*.py tests/test_duplicates.py tests/test_injection.py tests/test_pii.py \
+        tests/test_llm_adapters.py tests/test_eval_*.py tests/test_self_service_migration.py
+
+The image shows the console output, captured as text and rendered for readability.
+
+## AI evaluation (real LLM)
+
+![AI evaluation summary](ai-eval.png)
+
+- **Runs:** 4 runs of the evaluation script with a real LLM, Nov 25–26, 2026 (about 13 cents in total)
+- **Result:** the improved prompt (`classify_v2` + `rag_v1`, the demo setup) got category, priority and group all right on **83%** of 30 labelled tickets (59% with the first prompt) and **80%** of 10 new hold-out tickets, cited the right KB article **96%** of the time, and rated **no urgent ticket too low**
+- **Also:** 0 of 7 prompt-injection attacks changed the outcome; duplicate detection caught 8 of 10 pairs with no false alarms
+- **Details:** [`docs/eval/results.md`](../eval/results.md) has the findings and limits; [`docs/eval/results/`](../eval/results/) has every answer per ticket
+- **Reproduce** (calls a paid LLM, about 5 cents per run; without `--confirm` it only prints the planned calls):
+
+      cd backend
+      python -m app.eval.run --confirm                                                 # 30 labelled tickets
+      python -m app.eval.run --confirm --tickets ../docs/eval/holdout_tickets.json     # 10 hold-out tickets
+
+The image is a summary of `docs/eval/results.md`, rendered for readability.
+
 ## Still to add
 
 | Screenshot | Owner |
 |---|---|
-| Backend pytest run | Navaneeth, Sukruti |
-| AI evaluation results (`docs/eval/`) | Sukruti |
+| Backend pytest run (full suite) | Navaneeth |
