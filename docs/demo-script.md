@@ -167,4 +167,3 @@ These change what the script can show. Each is worked around above; fixing any o
 | `ai_acceptance_rate` is always 0 in `GET /tickets/stats` | Don't point at that dashboard tile (part 5) | #160 |
 | SLA monitor has no scheduled runner | No live `SLAWarning` notifications; the SLA badges and the breach count (from the seed) still show | #42 follow-up |
 | No Grafana yet (`/metrics` and JSON logs exist, #43) | Observability is described, not shown on a dashboard | #47, #76 |
-| Notifications and requester show ids ("ticket #28", "Employee #10") instead of numbers and names | Cosmetic; read the ticket number from the banner | none |

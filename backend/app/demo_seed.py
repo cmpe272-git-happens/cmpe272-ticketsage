@@ -402,7 +402,8 @@ def _create_ticket(
             )
         )
 
-    ref = f"#{ticket.id}"
+    # The number people see on every page (INC-5006), as the notification worker writes it (#199).
+    ref = ticket.number
     log(requester, "ticket.created", created, {"number": ticket.number})
     notify(requester, "TicketCreated", f'We received your ticket {ref} "{spec.title}".', created)
 
