@@ -63,6 +63,55 @@ def test_status_change_to_resolved_or_closed_is_left_to_the_specific_event():
         assert plan_notifications(changed, TICKET) == []
 
 
+def test_status_change_to_assigned_is_left_to_ticket_assigned():
+    # "Assign to me" sends both events; TicketAssigned already tells the requester (#199).
+    changed = event(EventType.TICKET_STATUS_CHANGED, AGENT, from_status="new", to_status="assigned")
+
+    assert plan_notifications(changed, TICKET) == []
+
+
+def test_group_change_with_the_same_assignee_says_routed():
+    routed = event(
+        EventType.TICKET_ASSIGNED,
+        AGENT,
+        assignee_id=None,
+        previous_assignee_id=None,
+        support_group="Network Ops",
+    )
+
+    assert plan_notifications(routed, TICKET) == [
+        PlannedNotification(REQUESTER, "Your ticket #5 was routed to Network Ops.")
+    ]
+
+
+def test_new_assignee_after_routing_says_assigned():
+    assigned = event(
+        EventType.TICKET_ASSIGNED,
+        99,
+        assignee_id=AGENT,
+        previous_assignee_id=None,
+        support_group="Network Ops",
+    )
+
+    assert plan_notifications(assigned, TICKET) == [
+        PlannedNotification(AGENT, "Ticket #5 was assigned to you."),
+        PlannedNotification(REQUESTER, "Your ticket #5 was assigned to Network Ops."),
+    ]
+
+
+def test_messages_use_the_ticket_number_when_known():
+    numbered = TicketParticipants(requester_id=REQUESTER, assignee_id=AGENT, number="INC-1005")
+    changed = event(EventType.TICKET_STATUS_CHANGED, AGENT, to_status="in_progress")
+    created = event(EventType.TICKET_CREATED, REQUESTER, title="VPN down", number="INC-1005")
+
+    assert plan_notifications(changed, numbered) == [
+        PlannedNotification(REQUESTER, "Your ticket INC-1005 is now in progress.")
+    ]
+    assert plan_notifications(created, None) == [
+        PlannedNotification(REQUESTER, 'We received your ticket INC-1005 "VPN down".')
+    ]
+
+
 def test_public_comment_tells_everyone_but_the_author():
     comment = event(EventType.COMMENT_ADDED, AGENT, author_id=AGENT, internal=False)
 
