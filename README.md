@@ -4,7 +4,7 @@
 
 CMPE 272 (Enterprise Software Platforms) final project by **Team Git Happens**, San José State University, Fall 2026.
 
-> Final version (v1.0), presented on **December 1, 2026**. Live demo on AWS: https://32-184-89-75.sslip.io. See the [project plan](docs/PLAN.md) for the timeline.
+> Final version (v1.0), presented on **December 1, 2026**. Live demo on AWS: https://ticketsage.duckdns.org (also at https://32-184-89-75.sslip.io). See the [project plan](docs/PLAN.md) for the timeline.
 
 ---
 

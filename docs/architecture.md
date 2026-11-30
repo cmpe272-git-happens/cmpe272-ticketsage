@@ -123,7 +123,7 @@ Browser ──HTTPS──▶ Caddy (frontend container, ports 80/443)
 | Resource | Choice and reason |
 |---|---|
 | Compute | One EC2 `m7i-flex.large` (2 vCPU, 8 GiB), Amazon Linux 2023, 30 GB gp3. The same Compose stack as local, plus a production override file (`infra/docker-compose.aws.yml`). Chosen over ECS/EKS for cost and simplicity at this scale |
-| Web server and TLS | Caddy serves the static React build and proxies `/api/*` to the backend, with an automatic Let's Encrypt certificate for an `sslip.io` hostname. Same-origin API, so no CORS in production |
+| Web server and TLS | Caddy serves the static React build and proxies `/api/*` to the backend, with automatic Let's Encrypt certificates for `ticketsage.duckdns.org` and the `sslip.io` fallback hostname. Same-origin API, so no CORS in production |
 | Messaging | Real Amazon SQS `ticket-events` and `ticket-events-dlq` with the same settings as LocalStack (30 s visibility timeout, DLQ after 3 receives, 14-day retention) |
 | Identity | An IAM instance role allows only the two queues, the backup bucket and Session Manager. **No AWS access keys exist anywhere**; boto3 picks up the role automatically |
 | Network | Security group opens only 80 and 443; shell access is through AWS Systems Manager Session Manager, not SSH. An Elastic IP keeps the URL stable across stop/start |
