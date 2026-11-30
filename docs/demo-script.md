@@ -2,7 +2,7 @@
 
 The final demo for Tue Dec 1: who presents what, the timing, and the exact clicks and inputs. It follows the three scenarios in [PLAN.md](PLAN.md) section 6 and uses the AI wording tested in [eval/demo-check.md](eval/demo-check.md). Use it for the demo video (Sat Nov 28), both rehearsals and the live demo.
 
-**Length:** 9 minutes, plus 1 minute of slack. **App:** the AWS deployment (`AppUrl` output of the CloudFormation stack; API docs at `<AppUrl>/api/docs`). **Backup:** the same steps on a laptop with Docker Compose (see [Laptop backup](#laptop-backup)), then the recorded video.
+**Length:** 9 minutes, plus 1 minute of slack. **App:** the AWS deployment at https://ticketsage.duckdns.org (`<AppUrl>` below; https://32-184-89-75.sslip.io also works; API docs at `<AppUrl>/api/docs`). **Backup:** the same steps on a laptop with Docker Compose (see [Laptop backup](#laptop-backup)), then the recorded video.
 
 Every step below was clicked through on a local Docker Compose stack on Nov 26 (`main` at `2dada5c`, seeded with `seed.py --demo`). Button and label names are copied from the UI.
 
