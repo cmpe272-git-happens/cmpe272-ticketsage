@@ -55,10 +55,16 @@ export const AI_REASON_LABELS: Record<AIStatusReason, string> = {
   timed_out: 'The AI took too long to answer.',
 }
 
-/** The API returns user ids, not names, so people are described relative to the viewer. */
-export function assigneeLabel(assigneeId: number | null, viewerId: number): string {
+/** "You" for the viewer, otherwise the name from the API (#187), or "#id" if it is missing. */
+export function assigneeLabel(assigneeId: number | null, viewerId: number, name?: string | null): string {
   if (assigneeId === null) return 'Unassigned'
-  return assigneeId === viewerId ? 'You' : `Agent #${assigneeId}`
+  if (assigneeId === viewerId) return 'You'
+  return name || `Agent #${assigneeId}`
+}
+
+export function requesterLabel(ticket: { requester_id: number; requester_name?: string | null }, viewerId: number) {
+  if (ticket.requester_id === viewerId) return 'You'
+  return ticket.requester_name || `Employee #${ticket.requester_id}`
 }
 
 const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' })

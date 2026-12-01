@@ -4,7 +4,7 @@
 
 CMPE 272 (Enterprise Software Platforms) final project by **Team Git Happens**, San José State University, Fall 2026.
 
-> 🚧 Work in progress. Final presentation and submission: **December 1, 2026**. See the [project plan](docs/PLAN.md) for the full timeline.
+> Final version (v1.0), presented on **December 1, 2026**. Live demo on AWS: https://ticketsage.duckdns.org (also at https://32-184-89-75.sslip.io). See the [project plan](docs/PLAN.md) for the timeline.
 
 ---
 
@@ -34,15 +34,15 @@ TicketSage combines a structured enterprise ticket workflow with generative AI:
 - **Agent queue and admin dashboard:** queues by support group; metrics on volume, SLA breaches and AI acceptance rate
 - **Cloud deployment** with CI/CD and health checks
 
-### Extras (planned)
+### Extras (built)
 
-- Camunda BPMN approval workflow for service requests
+- BPMN approval workflow for service requests, on Operaton (the open-source continuation of Camunda 7)
 - Self-service deflection: AI answers shown before a ticket is submitted
 - Duplicate and related ticket detection
 - AI guardrails: confidence thresholds, "not enough information" answers, prompt-injection filtering
-- Feedback loop on AI suggestions; resolved tickets added to the knowledge base
-- Grafana dashboard with live metrics
-- Resilience demo: retries and dead-letter queue
+- Feedback loop on AI suggestions (thumbs up/down); resolved tickets added to the knowledge base
+- Grafana dashboard with live metrics (Prometheus scrapes the API and workers); runs locally, not on AWS
+- Resilience: SQS retries with dead-letter queues (3 receives) for the notification and AI workers
 
 ## Architecture
 
@@ -51,9 +51,9 @@ TicketSage combines a structured enterprise ticket workflow with generative AI:
                               │    │            (tickets, users, audit, KB embeddings)
                               │    └──▶ LLM API (classification + RAG answers)
                               │
-                              ├──▶ Camunda (BPMN approval workflows)
+                              ├──▶ Operaton / Camunda 7 (BPMN approval workflows)
                               │
-                              └──▶ Amazon SQS ──▶ Workers: notifications · SLA monitor · analytics
+                              └──▶ Amazon SNS → SQS ──▶ Workers: notifications · AI triage · workflow
                                                        │
                               Prometheus + Grafana ◀───┘ (metrics, health, dashboards)
 ```
@@ -85,13 +85,13 @@ The full table design is in [docs/PLAN.md](docs/PLAN.md#database-design).
 | Frontend | React, TypeScript, Vite, Tailwind CSS |
 | Backend | Python, FastAPI, SQLAlchemy, Alembic |
 | Database | PostgreSQL 16 with pgvector |
-| Workflow | Camunda 7 (BPMN) |
-| Messaging | Amazon SQS (LocalStack for local development) |
-| AI | Claude API (LLM), sentence-transformers (embeddings) |
+| Workflow | Operaton 2.2 (Camunda 7 compatible BPMN engine) |
+| Messaging | Amazon SNS + SQS (LocalStack for local development) |
+| AI | OpenAI or Anthropic LLM API (OpenAI on the AWS demo), sentence-transformers (embeddings) |
 | Auth | JWT with role-based access control |
 | CI/CD | GitHub Actions |
 | Cloud | AWS (EC2, SQS) |
-| Observability | Structured logging, Prometheus, Grafana |
+| Observability | JSON logs with request IDs, Prometheus `/metrics`, Grafana (local) |
 | Testing | pytest, Vitest, Playwright |
 
 ## Repository structure
@@ -100,7 +100,7 @@ The full table design is in [docs/PLAN.md](docs/PLAN.md#database-design).
 ticketsage/
 ├── backend/            FastAPI app (API, models, services, AI, workers, tests)
 ├── frontend/           React app
-├── workflows/          Camunda BPMN files
+├── workflows/          BPMN files (deployed to Operaton)
 ├── kb/                 Knowledge-base documents and seed data
 ├── infra/              Docker Compose, monitoring config, deploy scripts
 ├── docs/               Plan, architecture notes, test-result screenshots
@@ -124,7 +124,7 @@ cp .env.example .env        # optional: set LLM_PROVIDER and an API key
 docker compose -f infra/docker-compose.yml up --build
 ```
 
-This starts Postgres, LocalStack (SNS and SQS), the backend (http://localhost:8000, Swagger UI at `/docs`), the notification worker, the AI worker and the web app (http://localhost:5173). The web app calls the real backend. The first build takes a while because the backend image installs PyTorch for the embedding model.
+This starts Postgres, LocalStack (SNS and SQS), the backend (http://localhost:8000, Swagger UI at `/docs`), Operaton (BPMN engine, http://localhost:8080), the notification, AI and workflow workers and the web app (http://localhost:5173). The web app calls the real backend. The first build takes a while because the backend image installs PyTorch for the embedding model.
 
 Then load the accounts, demo tickets and knowledge base (next section; `seed.py` also creates any missing tables, so Compose needs no separate migration step) and sign in, for example as `priya.patel@ticketsage.local` (employee), `sam.rivera@ticketsage.local` (agent) or `morgan.blake@ticketsage.local` (admin), password `ticketsage`.
 
@@ -163,6 +163,16 @@ The numbered test accounts (`employee1..3`, `agent1..3`, `admin1..3`) are always
 
 The step-by-step demo (presenters, timing, exact clicks and inputs) is in [docs/demo-script.md](docs/demo-script.md).
 
+### Metrics dashboard (Prometheus + Grafana)
+
+Prometheus and Grafana are in the same Compose file behind the `observability` profile, so they start only when asked (and never on AWS):
+
+```bash
+docker compose -f infra/docker-compose.yml --profile observability up --build
+```
+
+Grafana opens on the **TicketSage overview** dashboard at http://localhost:3000 (no sign-in needed to view; `admin` / `admin` to edit). It shows tickets created, API traffic and latency, AI triage (LLM) latency, calls and tokens, events published, and worker messages handled or failed. Prometheus is at http://localhost:9090. The config is in [`infra/observability/`](infra/observability/README.md).
+
 ### Deploy to AWS
 
 One CloudFormation stack creates the EC2 instance, the SQS queues and an IAM role, and the same Compose stack runs on it behind Caddy with HTTPS. See [infra/aws/README.md](infra/aws/README.md). After CI passes on `main`, GitHub Actions deploys it to the instance automatically (section 4 there).
@@ -179,7 +189,9 @@ cd backend && pytest
 cd frontend && npm test
 ```
 
-Screenshots of passing test runs are in [`docs/test-results/`](docs/test-results/).
+Playwright end-to-end tests: `cd frontend && npm run e2e` (they run against the mock API).
+
+Current totals: 483 backend tests (5 LocalStack tests skip without LocalStack), 81 frontend tests and 3 Playwright tests, all passing in CI. Screenshots of passing test runs are in [`docs/test-results/`](docs/test-results/).
 
 ## Team
 

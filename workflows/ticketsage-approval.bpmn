@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="Definitions_TicketSage" targetNamespace="https://ticketsage.example/workflows">
+  <process id="ticketsageApproval" name="TicketSage service request approval" isExecutable="true" camunda:historyTimeToLive="30">
+    <startEvent id="start" name="Request submitted">
+      <outgoing>toApproval</outgoing>
+    </startEvent>
+    <sequenceFlow id="toApproval" sourceRef="start" targetRef="managerApproval"/>
+    <userTask id="managerApproval" name="Manager approval" camunda:formKey="embedded:app:forms/approval.html">
+      <incoming>toApproval</incoming>
+      <outgoing>toDecision</outgoing>
+    </userTask>
+    <sequenceFlow id="toDecision" sourceRef="managerApproval" targetRef="approvalDecision"/>
+    <exclusiveGateway id="approvalDecision" name="Approved?">
+      <incoming>toDecision</incoming>
+      <outgoing>approved</outgoing>
+      <outgoing>rejected</outgoing>
+    </exclusiveGateway>
+    <sequenceFlow id="approved" name="Approved" sourceRef="approvalDecision" targetRef="fulfil">
+      <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${approved == true}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="rejected" name="Rejected" sourceRef="approvalDecision" targetRef="rejectionEnd">
+      <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${approved == false}</conditionExpression>
+    </sequenceFlow>
+    <serviceTask id="fulfil" name="Fulfil service request" camunda:type="external" camunda:topic="fulfill_request">
+      <incoming>approved</incoming>
+      <outgoing>toClose</outgoing>
+    </serviceTask>
+    <sequenceFlow id="toClose" sourceRef="fulfil" targetRef="close"/>
+    <serviceTask id="close" name="Close workflow" camunda:type="external" camunda:topic="close_request">
+      <incoming>toClose</incoming>
+      <outgoing>toEnd</outgoing>
+    </serviceTask>
+    <sequenceFlow id="toEnd" sourceRef="close" targetRef="end"/>
+    <endEvent id="end" name="Request approved and closed"/>
+    <endEvent id="rejectionEnd" name="Request rejected"/>
+  </process>
+</definitions>

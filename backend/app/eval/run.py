@@ -25,6 +25,7 @@ from typing import Any
 
 from app.ai.classify import PROMPT_VERSION as CLASSIFY_PROMPT
 from app.ai.classify import build_ticket_text, classify
+from app.ai.injection import check_injection, rejected_for_injection
 from app.ai.llm.factory import get_classify_llm, get_rag_llm
 from app.ai.rag import PROMPT_VERSION as RAG_PROMPT
 from app.ai.rag import generate_answer, retrieve_sources
@@ -75,8 +76,12 @@ def run_tickets(session, embedder, tickets, classify_llm, rag_llm) -> list[Ticke
     for number, ticket in enumerate(tickets, start=1):
         text = masked_ticket(ticket)
         sources = retrieve_sources(session, text, embedder, role=EVAL_ROLE)
-        classification = classify(text, classify_llm)
-        rag = generate_answer(text, sources, rag_llm)
+        if check_injection(f"{ticket['title']}\n{ticket['description']}").flagged:
+            # Same as the AI worker: not sent to the LLM.
+            classification, rag = rejected_for_injection(), generate_answer(text, [], rag_llm)
+        else:
+            classification = classify(text, classify_llm)
+            rag = generate_answer(text, sources, rag_llm)
         score = score_ticket(ticket, classification, [s.doc_id for s in sources], rag)
         scores.append(score)
         print(
@@ -188,6 +193,9 @@ def report_md(
         f"| All three right | {_pct(summary['all_three'])} |",
         f"| **Urgent rated too low** (target 0) | {_ids(summary['urgent_too_low'])} |",
         f"| Classification failed | {_ids(summary['classify_failed'])} |",
+        f"| Prompt injection caught (not sent to the LLM) | {_ids(summary['injection_caught'])} |",
+        f"| Flagged as injection by mistake (target none) | "
+        f"{_ids(summary['injection_false_positives'])} |",
         "",
         "## RAG",
         "",

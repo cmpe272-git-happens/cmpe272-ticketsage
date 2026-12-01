@@ -1,5 +1,6 @@
 import { apiRequest } from './client'
 import type {
+  ApprovalRequest,
   Comment,
   CommentCreate,
   SupportGroup,
@@ -7,6 +8,7 @@ import type {
   TicketCreate,
   TicketStats,
   TicketUpdate,
+  TriageHint,
 } from './types'
 
 /**
@@ -22,6 +24,7 @@ export const ticketKeys = {
   comments: (id: number) => ['tickets', 'detail', id, 'comments'] as const,
   ai: (id: number) => ['tickets', 'detail', id, 'ai'] as const,
   stats: ['tickets', 'stats'] as const,
+  triageHints: ['tickets', 'triage-hints'] as const,
   groups: ['groups'] as const,
 }
 
@@ -33,6 +36,11 @@ export function listMyTickets(): Promise<Ticket[]> {
 /** Every ticket, newest first (agents and admins; employees get only their own). */
 export function listAllTickets(): Promise<Ticket[]> {
   return apiRequest<Ticket[]>('/tickets')
+}
+
+/** Untriaged open tickets: triage due time and the AI's suggestion, most urgent first (#188). */
+export function listTriageHints(): Promise<TriageHint[]> {
+  return apiRequest<TriageHint[]>('/tickets/triage-hints')
 }
 
 /** Open tickets routed to a support group, oldest first. */
@@ -60,6 +68,11 @@ export function listComments(ticketId: number): Promise<Comment[]> {
 
 export function addComment(ticketId: number, comment: CommentCreate): Promise<Comment> {
   return apiRequest<Comment>(`/tickets/${ticketId}/comments`, { method: 'POST', body: comment })
+}
+
+/** A manager approves or rejects a service request (admins only). */
+export function decideApproval(ticketId: number, request: ApprovalRequest): Promise<Ticket> {
+  return apiRequest<Ticket>(`/tickets/${ticketId}/approval`, { method: 'POST', body: request })
 }
 
 export function listGroups(): Promise<SupportGroup[]> {

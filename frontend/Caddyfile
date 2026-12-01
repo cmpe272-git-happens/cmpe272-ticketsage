@@ -6,6 +6,8 @@
 
 	# The API, without the /api prefix (the backend runs with --root-path /api).
 	handle_path /api/* {
+		# Metrics stay inside the Docker network, where Prometheus scrapes backend:8000.
+		respond /metrics 404
 		reverse_proxy backend:8000
 	}
 

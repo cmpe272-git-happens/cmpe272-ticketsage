@@ -25,6 +25,7 @@ from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
 from app.config import Settings, get_settings
 from app.events.schemas import EventType, TicketEvent
+from app.metrics import EVENTS_PUBLISHED
 
 logger = logging.getLogger(__name__)
 
@@ -164,6 +165,7 @@ class EventPublisher:
                 self._sleep(delay)
             else:
                 message_id = response["MessageId"]
+                EVENTS_PUBLISHED.labels(event.event_type.value, "sent").inc()
                 logger.info(
                     "Published %s %s for ticket %s to %s (message %s)",
                     event.event_type,
@@ -175,6 +177,7 @@ class EventPublisher:
                 return message_id
 
         logger.error("Giving up on %s %s: %s", event.event_type, event.event_id, last_error)
+        EVENTS_PUBLISHED.labels(event.event_type.value, "failed").inc()
         raise PublishError(
             f"Could not publish {event.event_type} {event.event_id} to {self.destination}"
         ) from last_error

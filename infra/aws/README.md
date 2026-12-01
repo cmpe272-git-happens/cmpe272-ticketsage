@@ -167,7 +167,7 @@ Set it up once (someone with IAM permissions):
    |---|---|
    | `AWS_DEPLOY_ROLE_ARN` | the `DeployRoleArn` output |
    | `EC2_INSTANCE_ID` | the `InstanceId` output |
-   | `APP_URL` | the `AppUrl` output, e.g. `https://54-12-34-56.sslip.io` |
+   | `APP_URL` | the `AppUrl` output, e.g. `https://54-12-34-56.sslip.io` (or the custom domain, see below) |
 
    These aren't secrets: without GitHub's signed token for `main`, the role ARN is useless. Until they're set, the workflow skips with a notice instead of failing.
 4. **Actions → Deploy → Run workflow** (branch `main`) to check it end to end.
@@ -202,6 +202,23 @@ crontab -e
 
 Run `infra/aws/backup-db.sh <BackupBucket>` once by hand to check it. Restore with
 `aws s3 cp s3://<BackupBucket>/<file> - | gunzip | dc exec -T db psql -U ticketsage -d ticketsage`.
+
+## 6. Custom domain (optional)
+
+The live demo is also served at `https://ticketsage.duckdns.org` (#205). Any name works as long as it resolves to the Elastic IP:
+
+1. Point the name at the IP. On [DuckDNS](https://www.duckdns.org): add a subdomain, type the Elastic IP into **current ip** (not the auto-detected one) and click **update ip**. The Elastic IP doesn't change, so no update client is needed. Check with `nslookup <name> 8.8.8.8` before going on, or Caddy's certificate request fails.
+2. On the instance, list both names, comma-separated. `frontend/Caddyfile` uses `SITE_ADDRESS` as its site address, so Caddy gets a certificate for each, and the backend splits `CORS_ORIGINS` on commas:
+
+   ```bash
+   cd ~/cmpe272-ticketsage && cp .env .env.bak-$(date +%F)
+   sed -i 's|^SITE_ADDRESS=.*|SITE_ADDRESS=ticketsage.duckdns.org, 32-184-89-75.sslip.io|' .env
+   sed -i 's|^CORS_ORIGINS=.*|CORS_ORIGINS=https://ticketsage.duckdns.org,https://32-184-89-75.sslip.io|' .env
+   dc up -d frontend backend && dc logs --tail 30 frontend
+   ```
+3. Set the `APP_URL` repository variable to the new URL, so the deploy workflow's health check uses it.
+
+To roll back, restore `.env.bak-<date>` and run `dc up -d frontend backend`.
 
 ## Stopping, starting and deleting
 

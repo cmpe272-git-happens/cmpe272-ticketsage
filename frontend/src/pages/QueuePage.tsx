@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 
-import { listAllTickets, listQueue, ticketKeys } from '../api/tickets'
-import type { Ticket, TicketPriority, TicketStatus, TicketType } from '../api/types'
+import { listAllTickets, listQueue, listTriageHints, ticketKeys } from '../api/tickets'
+import type { Ticket, TicketPriority, TicketStatus, TicketType, TriageHint } from '../api/types'
 import { useGroups } from '../api/useGroups'
 import { useAuth } from '../auth/useAuth'
 import { Alert } from '../components/ui/Alert'
@@ -11,9 +11,9 @@ import { PriorityBadge, SlaBadge, StatusBadge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { SelectField } from '../components/ui/fields'
 import { Spinner } from '../components/ui/Spinner'
-import { assigneeLabel, formatDateTime, PRIORITY_LABELS, STATUS_LABELS, TYPE_LABELS } from '../lib/labels'
+import { assigneeLabel, CATEGORY_LABELS, formatDateTime, PRIORITY_LABELS, STATUS_LABELS, TYPE_LABELS } from '../lib/labels'
 import { isOpen } from '../lib/lifecycle'
-import { slaSortKey, slaState } from '../lib/sla'
+import { formatDuration, slaSortKey, slaState, triageRemainingMs } from '../lib/sla'
 
 /** "all", "unrouted", "mine", or "group-<id>" (uses GET /tickets/queues/{id}). */
 type View = string
@@ -23,8 +23,18 @@ function groupIdOf(view: View): number | null {
   return match ? Number(match[1]) : null
 }
 
-function bySlaUrgency(a: Ticket, b: Ticket): number {
-  return slaSortKey(a) - slaSortKey(b) || a.created_at.localeCompare(b.created_at)
+type Hints = Map<number, TriageHint>
+
+/**
+ * Most urgent first: the resolution SLA, or for untriaged tickets the triage due time (#188),
+ * so a ticket the AI thinks is critical rises to the top before anyone has triaged it.
+ */
+function byUrgency(hints: Hints) {
+  const key = (ticket: Ticket) => {
+    const triageDue = hints.get(ticket.id)?.triage_due_at
+    return ticket.sla_due_at || !triageDue ? slaSortKey(ticket) : new Date(triageDue).getTime()
+  }
+  return (a: Ticket, b: Ticket) => key(a) - key(b) || a.created_at.localeCompare(b.created_at)
 }
 
 type SortColumn = 'ticket' | 'priority' | 'status' | 'sla' | 'opened'
@@ -38,7 +48,7 @@ function byPriority(a: Ticket, b: Ticket): number {
   return PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority)
 }
 
-function compareTickets(a: Ticket, b: Ticket, column: SortColumn): number {
+function compareTickets(a: Ticket, b: Ticket, column: SortColumn, hints: Hints): number {
   switch (column) {
     case 'ticket':
       return a.number.localeCompare(b.number)
@@ -47,7 +57,7 @@ function compareTickets(a: Ticket, b: Ticket, column: SortColumn): number {
     case 'status':
       return STATUS_LABELS[a.status].localeCompare(STATUS_LABELS[b.status])
     case 'sla':
-      return bySlaUrgency(a, b)
+      return byUrgency(hints)(a, b)
     case 'opened':
       return a.created_at.localeCompare(b.created_at)
   }
@@ -67,7 +77,11 @@ function SortableHeader({
   const active = sort?.column === column
   const direction = active ? sort.direction : undefined
   return (
-    <th scope="col" aria-sort={direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : 'none'} className="px-4 py-3">
+    <th
+      scope="col"
+      aria-sort={direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : 'none'}
+      className="px-4 py-3"
+    >
       <button type="button" className="inline-flex items-center gap-1 hover:text-slate-900" onClick={() => onSort(column)}>
         {children}
         {active && <span aria-hidden="true">{direction === 'asc' ? '▲' : '▼'}</span>}
@@ -76,14 +90,44 @@ function SortableHeader({
   )
 }
 
+/** "AI suggests: Critical · Identity & Access", marked as a suggestion (the ticket is unchanged). */
+function AIHint({ hint }: { hint: TriageHint }) {
+  const { groupName } = useGroups()
+  if (!hint.ai_priority) return null
+  const group = hint.ai_support_group_id === null ? null : groupName(hint.ai_support_group_id)
+  const parts = [PRIORITY_LABELS[hint.ai_priority], group ?? (hint.ai_category && CATEGORY_LABELS[hint.ai_category])]
+  return (
+    <span className="mt-1 block text-xs text-indigo-700" title="Suggested by TicketSage AI; not applied until an agent accepts it">
+      AI suggests: {parts.filter(Boolean).join(' · ')}
+    </span>
+  )
+}
+
+/** Triage (response) target for a ticket nobody has triaged yet (#188). */
+function TriageBadge({ dueAt }: { dueAt: string }) {
+  const remaining = triageRemainingMs(dueAt)
+  const title = `Triage due ${formatDateTime(dueAt)}`
+  return remaining < 0 ? (
+    <span title={title} className="inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-600/20">
+      Triage overdue {formatDuration(-remaining)}
+    </span>
+  ) : (
+    <span title={title} className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20">
+      Triage due in {formatDuration(remaining)}
+    </span>
+  )
+}
+
 function QueueTable({
   tickets,
   viewerId,
+  hints,
   sort,
   onSort,
 }: {
   tickets: Ticket[]
   viewerId: number
+  hints: Hints
   sort: SortState
   onSort: (column: SortColumn) => void
 }) {
@@ -120,18 +164,23 @@ function QueueTable({
               </td>
               <td className="whitespace-nowrap px-4 py-3">
                 <PriorityBadge priority={ticket.priority} />
+                {!ticket.priority && hints.get(ticket.id) && <AIHint hint={hints.get(ticket.id)!} />}
               </td>
               <td className="whitespace-nowrap px-4 py-3">
                 <StatusBadge status={ticket.status} />
               </td>
               <td className="whitespace-nowrap px-4 py-3">
-                <SlaBadge ticket={ticket} />
+                {!ticket.sla_due_at && hints.get(ticket.id)?.triage_due_at ? (
+                  <TriageBadge dueAt={hints.get(ticket.id)!.triage_due_at!} />
+                ) : (
+                  <SlaBadge ticket={ticket} />
+                )}
               </td>
               <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                 {groupName(ticket.group_id) ?? <span className="text-slate-400">Not routed</span>}
               </td>
               <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                {assigneeLabel(ticket.assignee_id, viewerId)}
+                {assigneeLabel(ticket.assignee_id, viewerId, ticket.assignee_name)}
               </td>
               <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                 <time dateTime={ticket.created_at}>{formatDateTime(ticket.created_at)}</time>
@@ -167,6 +216,10 @@ export function QueuePage() {
     enabled: groupId !== null,
   })
   const active = groupId === null ? everyone : queue
+  // Triage due times and the AI's suggestions for untriaged tickets (#188). The queue still
+  // works without them.
+  const triage = useQuery({ queryKey: ticketKeys.triageHints, queryFn: listTriageHints })
+  const hints: Hints = new Map((triage.data ?? []).map((hint) => [hint.ticket_id, hint]))
 
   const tickets = (active.data ?? [])
     .filter((ticket) => {
@@ -184,8 +237,8 @@ export function QueuePage() {
       return priorityMatches && statusMatches && typeMatches
     })
     .sort((a, b) => {
-      if (!sort) return bySlaUrgency(a, b)
-      const result = compareTickets(a, b, sort.column)
+      if (!sort) return byUrgency(hints)(a, b)
+      const result = compareTickets(a, b, sort.column, hints)
       return sort.direction === 'asc' ? result : -result
     })
 
@@ -211,7 +264,7 @@ export function QueuePage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Queue</h1>
-          <p className="mt-1 text-sm text-slate-500">Open tickets, most urgent SLA first.</p>
+          <p className="mt-1 text-sm text-slate-500">Open tickets, most urgent SLA or triage deadline first.</p>
         </div>
         <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <SelectField
@@ -230,18 +283,30 @@ export function QueuePage() {
               ))}
             </optgroup>
           </SelectField>
-          <SelectField label="Priority" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value as TicketPriority | 'any' | 'unset')}>
+          <SelectField
+            label="Priority"
+            value={priorityFilter}
+            onChange={(event) => setPriorityFilter(event.target.value as TicketPriority | 'any' | 'unset')}
+          >
             <option value="any">Any</option>
             {(['critical', 'high', 'medium', 'low'] as TicketPriority[]).map((priority) => (
               <option key={priority} value={priority}>{PRIORITY_LABELS[priority]}</option>
             ))}
             <option value="unset">Not set</option>
           </SelectField>
-          <SelectField label="Status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as TicketStatus | 'any')}>
+          <SelectField
+            label="Status"
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as TicketStatus | 'any')}
+          >
             <option value="any">Any</option>
             {OPEN_STATUSES.map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}
           </SelectField>
-          <SelectField label="Type" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value as TicketType | 'any')}>
+          <SelectField
+            label="Type"
+            value={typeFilter}
+            onChange={(event) => setTypeFilter(event.target.value as TicketType | 'any')}
+          >
             <option value="any">Any</option>
             <option value="incident">{TYPE_LABELS.incident}</option>
             <option value="request">{TYPE_LABELS.request}</option>
@@ -292,7 +357,9 @@ export function QueuePage() {
         </div>
       )}
 
-      {tickets.length > 0 && <QueueTable tickets={tickets} viewerId={user!.id} sort={sort} onSort={updateSort} />}
+      {tickets.length > 0 && (
+        <QueueTable tickets={tickets} viewerId={user!.id} hints={hints} sort={sort} onSort={updateSort} />
+      )}
     </div>
   )
 }

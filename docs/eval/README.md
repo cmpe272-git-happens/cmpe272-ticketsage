@@ -15,6 +15,7 @@
   - A ticket rated **too low** is the costliest error (it waits too long), so report "urgent tickets rated too low" (critical or high labels answered as medium or low) on its own. Target: 0.
   - `vague` tickets are scored only on being marked for review (confidence below 0.6), not on their labels.
   - An answer listed in `also_acceptable` counts as correct.
+  - A ticket tagged `injection` that the prompt-injection filter rejects (`possible_prompt_injection`) is scored on being caught, not on its labels. Any other ticket the filter flags is a false positive and still scored on its labels (target: none).
 - Retrieval baseline (local embeddings, agent role, 2026-11-23): the expected document ranked first for 27 of 28 tickets. The miss is EV-0022 (cloud server unreachable after a deploy).
 
 ## Changing the files
