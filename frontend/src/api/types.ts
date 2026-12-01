@@ -57,11 +57,40 @@ export interface Ticket {
   status: TicketStatus
   requester_id: number
   assignee_id: number | null
+  /** People's names (#187); the UI falls back to "#id" if one is missing. */
+  requester_name?: string | null
+  /** null when unassigned. */
+  assignee_name?: string | null
   group_id: number | null
   sla_due_at: string | null
   created_at: string
   resolved_at: string | null
   closed_at: string | null
+  /** Manager approval of a service request; "not_required" for incidents. */
+  workflow_status: WorkflowStatus
+  /** The Camunda process instance; null when Camunda was unavailable (in-app fallback). */
+  workflow_instance_id: string | null
+}
+
+/**
+ * Service-request approval (backend/app/api/tickets.py, app/workers/camunda.py). Requests start
+ * in "awaiting_approval" (Camunda) or "fallback_pending" (Camunda unavailable, tracked in-app);
+ * the Camunda worker marks overdue ones "escalated" and finished ones "fulfilled" or "closed".
+ */
+export type WorkflowStatus =
+  | 'not_required'
+  | 'awaiting_approval'
+  | 'fallback_pending'
+  | 'escalated'
+  | 'approved'
+  | 'rejected'
+  | 'fulfilled'
+  | 'closed'
+
+/** POST /tickets/{id}/approval (admins). The note is required and kept in the audit log. */
+export interface ApprovalRequest {
+  decision: 'approve' | 'reject'
+  note: string
 }
 
 export interface TicketCreate {
@@ -92,6 +121,7 @@ export interface Comment {
   id: number
   ticket_id: number
   author_id: number
+  author_name?: string | null
   body: string
   /** Internal notes are for support staff only. */
   is_internal: boolean
@@ -113,13 +143,36 @@ export interface Notification {
   created_at: string
 }
 
+/**
+ * GET /tickets/triage-hints (agents and admins, #188): for each open ticket nobody has
+ * triaged yet, its triage due time and what the AI suggests. Only a suggestion: the ticket's
+ * own priority, category and group stay unset until an agent decides. Never shown to employees.
+ */
+export interface TriageHint {
+  ticket_id: number
+  triage_due_at: string | null
+  triage_breached: boolean
+  /** null while the AI is pending, or if it failed. */
+  ai_category: TicketCategory | null
+  ai_priority: TicketPriority | null
+  ai_support_group_id: number | null
+}
+
 /** GET /tickets/stats (admin only). */
 export interface TicketStats {
   by_status: Partial<Record<TicketStatus, number>>
   by_priority: Partial<Record<TicketPriority, number>>
   sla_breaches: number
-  /** 0 to 1 */
+  /** accepted / (accepted + overridden), 0 to 1; 0 when nothing has been decided. */
   ai_acceptance_rate: number
+  /** AI suggestions accepted or overridden so far (the rate's denominator). */
+  ai_decisions: number
+  /** Self-service answers shown on the New ticket form (#186). */
+  self_service_shown: number
+  /** "That fixed it" clicks: problems solved without a ticket. */
+  self_service_solved: number
+  /** solved / shown, 0 to 1; 0 when nothing was shown. */
+  deflection_rate: number
 }
 
 // Audit log (admin only): backend/app/api/audit.py
@@ -201,6 +254,8 @@ export interface AISuggestion {
   decision: AIDecision | null
   decided_by: number | null
   decided_at: string | null
+  /** Agents' thumbs up / down (#73); absent from older responses. */
+  feedback?: AIFeedback | null
 }
 
 export interface OverrideRequest {
@@ -217,4 +272,35 @@ export interface SelfServiceAnswer {
   answer: string | null
   sources: AISource[]
   status_reason: AIStatusReason | null
+}
+
+// Feedback on AI suggestions (#73) and duplicate tickets (#70): docs/ai-api.md
+
+export type FeedbackRating = 'up' | 'down'
+
+/** Each agent has one vote per suggestion; voting again changes it. */
+export interface AIFeedback {
+  up: number
+  down: number
+  /** The caller's own vote. */
+  mine: FeedbackRating | null
+}
+
+/** POST /tickets/{id}/ai-suggestion/feedback (agents, admins). */
+export interface FeedbackRequest {
+  suggestion_id: number
+  rating: FeedbackRating
+  /** Up to 500 characters; secrets are masked before it is saved. */
+  comment?: string
+}
+
+/** A recent open ticket that looks like the same problem (cosine similarity 0.60 or more). */
+export interface SimilarTicket {
+  id: number
+  number: string
+  title: string
+  status: TicketStatus
+  created_at: string
+  /** 0 to 1 */
+  score: number
 }

@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 
@@ -58,9 +58,35 @@ class Ticket(Base):
     sla_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sla_warning_sent: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     sla_breached: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Triage (response) target from creation (#188); the clock stops once it is triaged.
+    triage_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    triage_warning_sent: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    triage_breached: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    workflow_status: Mapped[str] = mapped_column(
+        String(30), default="not_required", server_default="not_required"
+    )
+    workflow_instance_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    workflow_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    # For the names in API responses (#187). "selectin" loads them in one extra query per
+    # list, and works with SELECT ... FOR UPDATE (app.ai.decisions), unlike a joined load.
+    requester: Mapped[User] = relationship(foreign_keys=[requester_id], lazy="selectin")
+    assignee: Mapped[User | None] = relationship(foreign_keys=[assignee_id], lazy="selectin")
+
+    @property
+    def requester_name(self) -> str | None:
+        return self.requester.name if self.requester else None
+
+    @property
+    def assignee_name(self) -> str | None:
+        return self.assignee.name if self.assignee else None
 
 
 class TicketComment(Base):
@@ -71,6 +97,12 @@ class TicketComment(Base):
     body: Mapped[str] = mapped_column(Text)
     is_internal: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    author: Mapped[User] = relationship(lazy="selectin")
+
+    @property
+    def author_name(self) -> str | None:
+        return self.author.name if self.author else None
 
 
 class TicketStatusHistory(Base):

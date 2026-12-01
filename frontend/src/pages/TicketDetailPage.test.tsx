@@ -34,6 +34,22 @@ describe('TicketDetailPage', () => {
     expect(detail('Resolved')).toBeInTheDocument()
   })
 
+  it("shows people's names instead of ids (#187)", async () => {
+    renderApp({ route: '/tickets/2', signedInAs: 'agent' })
+
+    expect(await screen.findByText('Requester')).toBeInTheDocument()
+    expect(detail('Requester')).toHaveTextContent('Demo Employee 1')
+    expect(detail('Assignee')).toHaveTextContent('Demo Agent 2')
+    expect(screen.queryByText(/#\d+$/)).not.toBeInTheDocument()
+  })
+
+  it('names the support agent in comments for the requester (#187)', async () => {
+    renderApp({ route: '/tickets/1', signedInAs: 'employee' })
+
+    expect((await screen.findAllByText('Demo Agent 1 (support team)')).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Agent #/)).not.toBeInTheDocument()
+  })
+
   it('shows the server message when a transition is rejected', async () => {
     server.use(
       http.patch(`${API_BASE_URL}/tickets/:id`, () =>

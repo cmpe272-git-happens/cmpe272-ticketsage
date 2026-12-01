@@ -2,9 +2,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
+import { recordSolved } from '../api/kb'
 import { createTicket, ticketKeys } from '../api/tickets'
 import type { Ticket, TicketCategory, TicketCreate, TicketPriority, TicketType } from '../api/types'
+import { useAuth } from '../auth/useAuth'
 import { SelfServiceSuggestion } from '../components/tickets/SelfServiceSuggestion'
+import { DuplicateWarning } from '../components/tickets/SimilarTickets'
 import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { buttonClasses } from '../components/ui/buttonClasses'
@@ -44,6 +47,7 @@ function validate(form: FormState): FieldErrors {
 
 export function NewTicketPage() {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const queryClient = useQueryClient()
   const [form, setForm] = useState<FormState>({
     type: 'incident',
@@ -157,9 +161,15 @@ export function NewTicketPage() {
           error={errors.description}
         />
 
+        <DuplicateWarning title={form.title} description={form.description} ownTickets={user?.role === 'employee'} />
+
         <SelfServiceSuggestion
           text={suggestText}
-          onSolved={() => navigate('/tickets', { state: { selfServed: true } })}
+          onSolved={(docIds) => {
+            // Counted for the deflection rate (#186). Never blocks or shows an error.
+            recordSolved(docIds).catch(() => undefined)
+            navigate('/tickets', { state: { selfServed: true } })
+          }}
         />
 
         <div className="grid gap-4 sm:grid-cols-2">

@@ -11,6 +11,7 @@ import { PriorityBadge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { SelectField, TextAreaField } from '../ui/fields'
 import { Spinner } from '../ui/Spinner'
+import { AIFeedback } from './AIFeedback'
 
 /** How often to ask again while the AI is still working on a ticket. */
 const PENDING_POLL_MS = 2000
@@ -198,6 +199,8 @@ function Suggestion({ suggestion, ticket, user }: { suggestion: AISuggestion; ti
           </Button>
         </div>
       )}
+
+      <AIFeedback suggestion={suggestion} />
 
       {suggestion.model && (
         <p className="text-[11px] text-slate-400">

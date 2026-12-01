@@ -12,10 +12,15 @@ class Settings(BaseSettings):
     app_name: str = "TicketSage"
     app_env: str = "development"
     log_level: str = "info"
+    # json (one JSON object per line, see app/logging_config.py) or text.
+    log_format: str = "json"
     database_url: str = "postgresql+psycopg://ticketsage:ticketsage@localhost:5432/ticketsage"
     cors_origins: str = "http://localhost:5173"
     jwt_secret: str = "change-me"
     jwt_expires_minutes: int = 60
+    camunda_url: str = "http://camunda:8080/engine-rest"
+    camunda_process_key: str = "ticketsageApproval"
+    camunda_worker_id: str = "ticketsage-worker"
 
     # Knowledge base / RAG
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
@@ -37,6 +42,9 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 30.0
     llm_max_retries: int = 2
     llm_max_output_tokens: int = 2048
+    # Self-service (POST /kb/suggest) gives up after this many seconds in total, retries
+    # included, and returns no answer (timed_out). The AI worker keeps the settings above.
+    self_service_timeout_seconds: float = 60.0
 
     # Events / SQS (see docs/events.md). Empty endpoint means real AWS SQS.
     aws_region: str = "us-west-2"
@@ -56,6 +64,8 @@ class Settings(BaseSettings):
     # Notification worker: seconds each SQS long poll waits for messages (max 20).
     notification_wait_seconds: int = 20
     ai_worker_wait_seconds: int = 20
+    # Port a worker serves its Prometheus metrics on (app/metrics.py). 0 turns it off.
+    worker_metrics_port: int = 0
     # How often the AI worker looks for recent tickets with no suggestion (safety net).
     ai_worker_sweep_seconds: float = 60.0
 

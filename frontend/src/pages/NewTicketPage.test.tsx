@@ -59,7 +59,14 @@ describe('NewTicketPage', () => {
       )
     })
 
-    it('skips the ticket when the suggestion fixed the problem', async () => {
+    it('skips the ticket when the suggestion fixed the problem, and counts it', async () => {
+      const solved: unknown[] = []
+      server.use(
+        http.post(`${API_BASE_URL}/kb/suggest/solved`, async ({ request }) => {
+          solved.push(await request.json())
+          return new HttpResponse(null, { status: 204 })
+        }),
+      )
       const { user } = renderApp({ route: '/tickets/new', signedInAs: 'employee' })
 
       await user.type(await screen.findByLabelText('Title'), 'Printer will not print')
@@ -70,11 +77,28 @@ describe('NewTicketPage', () => {
       expect(await screen.findByText('Glad that fixed it. No ticket was needed.')).toBeInTheDocument()
       // No ticket was created: still the employee's three tickets.
       expect(within(await screen.findByRole('table')).getAllByRole('row').slice(1)).toHaveLength(3)
+      // Counted for the deflection rate with the article ids only, never the text (#186).
+      expect(solved).toEqual([{ doc_ids: ['KB-0009'] }])
+    })
+
+    it('still skips the ticket when counting it fails', async () => {
+      server.use(
+        http.post(`${API_BASE_URL}/kb/suggest/solved`, () => HttpResponse.json({ detail: 'Down' }, { status: 500 })),
+      )
+      const { user } = renderApp({ route: '/tickets/new', signedInAs: 'employee' })
+
+      await user.type(await screen.findByLabelText('Title'), 'Printer will not print')
+      await user.type(screen.getByLabelText('Description'), 'My print job never comes out on floor 3.')
+      const suggestion = await screen.findByRole('region', { name: 'Try this first' })
+      await user.click(within(suggestion).getByRole('button', { name: 'That fixed it' }))
+
+      expect(await screen.findByText('Glad that fixed it. No ticket was needed.')).toBeInTheDocument()
     })
 
     it.each([
       ['there is no answer', () => HttpResponse.json({ answer: null, sources: [], status_reason: 'no_relevant_sources' })],
       ['the request is rate limited', () => HttpResponse.json({ detail: 'Too many suggestions' }, { status: 429 })],
+      ['the AI failed', () => HttpResponse.json({ answer: null, sources: [], status_reason: 'llm_error' })],
     ])('stays out of the way when %s', async (_, reply) => {
       const asked: string[] = []
       server.use(

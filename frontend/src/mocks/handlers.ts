@@ -7,6 +7,7 @@
 import { delay, http, HttpResponse } from 'msw'
 
 import type {
+  ApprovalRequest,
   AuditActorType,
   CommentCreate,
   LoginRequest,
@@ -16,7 +17,7 @@ import type {
   User,
 } from '../api/types'
 import { API_BASE_URL } from '../config'
-import { db, MockApiError } from './db'
+import { db, MockApiError, withAuthor, withNames } from './db'
 import { selfServiceAnswer } from './kb'
 
 const TICKET_TYPES = ['incident', 'request']
@@ -146,8 +147,10 @@ export const handlers = [
 
   http.get(
     url('/tickets/queues/:groupId'),
-    authed(({ params, user }) => HttpResponse.json(db.queue(Number(params.groupId), user))),
+    authed(({ params, user }) => HttpResponse.json(db.queue(Number(params.groupId), user).map(withNames))),
   ),
+
+  http.get(url('/tickets/triage-hints'), authed(({ user }) => HttpResponse.json(db.triageHints(user)))),
 
   http.get(url('/tickets/stats'), authed(({ user }) => HttpResponse.json(db.stats(user)))),
 
@@ -155,7 +158,7 @@ export const handlers = [
     url('/tickets'),
     authed(({ request, user }) => {
       const mine = new URL(request.url).searchParams.get('mine') === 'true'
-      return HttpResponse.json(db.ticketsFor(user, { mine }))
+      return HttpResponse.json(db.ticketsFor(user, { mine }).map(withNames))
     }),
   ),
 
@@ -175,13 +178,26 @@ export const handlers = [
         },
         user,
       )
-      return HttpResponse.json(ticket, { status: 201 })
+      return HttpResponse.json(withNames(ticket), { status: 201 })
+    }),
+  ),
+
+  http.post(
+    url('/tickets/:id/approval'),
+    authed(async ({ request, params, user }) => {
+      const body = await jsonBody<ApprovalRequest>(request)
+      if (body.decision !== 'approve' && body.decision !== 'reject') {
+        return validationError('decision', "String should match pattern '^(approve|reject)$'")
+      }
+      const note = typeof body.note === 'string' ? body.note : ''
+      if (note.length < 1 || note.length > 2000) return validationError('note', 'Note must be 1 to 2000 characters')
+      return HttpResponse.json(withNames(db.decideApproval(ticketId(params), { decision: body.decision, note }, user)))
     }),
   ),
 
   http.get(
     url('/tickets/:id/comments'),
-    authed(({ params, user }) => HttpResponse.json(db.comments(ticketId(params), user))),
+    authed(({ params, user }) => HttpResponse.json(db.comments(ticketId(params), user).map(withAuthor))),
   ),
 
   http.post(
@@ -191,7 +207,7 @@ export const handlers = [
       const text = typeof body.body === 'string' ? body.body.trim() : ''
       if (!text || text.length > 5000) return validationError('body', 'Comment must be 1 to 5000 characters')
       const comment = db.addComment(ticketId(params), text, body.is_internal === true, user)
-      return HttpResponse.json(comment, { status: 201 })
+      return HttpResponse.json(withAuthor(comment), { status: 201 })
     }),
   ),
 
@@ -222,7 +238,7 @@ export const handlers = [
 
   http.get(
     url('/tickets/:id'),
-    authed(({ params, user }) => HttpResponse.json(db.getTicket(ticketId(params), user))),
+    authed(({ params, user }) => HttpResponse.json(withNames(db.getTicket(ticketId(params), user)))),
   ),
 
   http.post(
@@ -233,7 +249,17 @@ export const handlers = [
       if (text.length < 10 || text.length > 2000) {
         return validationError('text', 'Text must be 10 to 2000 characters')
       }
-      return HttpResponse.json(selfServiceAnswer(text))
+      const answer = selfServiceAnswer(text)
+      if (answer.answer) db.recordSelfService('shown')
+      return HttpResponse.json(answer)
+    }),
+  ),
+
+  http.post(
+    url('/kb/suggest/solved'),
+    authed(() => {
+      db.recordSelfService('solved')
+      return new HttpResponse(null, { status: 204 })
     }),
   ),
 
@@ -243,7 +269,41 @@ export const handlers = [
       const body = await jsonBody<TicketUpdate>(request)
       const invalid = validateValues(body)
       if (invalid) return invalid
-      return HttpResponse.json(db.updateTicket(ticketId(params), body, user))
+      return HttpResponse.json(withNames(db.updateTicket(ticketId(params), body, user)))
+    }),
+  ),
+
+  http.post(
+    url('/tickets/similar'),
+    authed(async ({ request, user }) => {
+      const body = await jsonBody<{ title: string; description: string }>(request)
+      const title = typeof body.title === 'string' ? body.title : ''
+      if (title.length < 3 || title.length > 200) return validationError('title', 'Title must be 3 to 200 characters')
+      const description = typeof body.description === 'string' ? body.description : ''
+      return HttpResponse.json(db.similarToDraft(title, description, user))
+    }),
+  ),
+
+  http.get(
+    url('/tickets/:id/similar'),
+    authed(({ params, user }) => HttpResponse.json(db.similarToTicket(ticketId(params), user))),
+  ),
+
+  http.post(
+    url('/tickets/:id/ai-suggestion/feedback'),
+    authed(async ({ request, params, user }) => {
+      const body = await jsonBody<{ suggestion_id: number; rating: string; comment?: string }>(request)
+      if (body.rating !== 'up' && body.rating !== 'down') return validationError('rating', "Input should be 'up' or 'down'")
+      if (typeof body.comment === 'string' && body.comment.length > 500) {
+        return validationError('comment', 'Comment must be at most 500 characters')
+      }
+      return HttpResponse.json(
+        db.rateSuggestion(
+          ticketId(params),
+          { suggestion_id: Number(body.suggestion_id), rating: body.rating, comment: body.comment },
+          user,
+        ),
+      )
     }),
   ),
 ]

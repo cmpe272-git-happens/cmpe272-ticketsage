@@ -78,12 +78,14 @@ Statuses are lowercase: `new`, `assigned`, `in_progress`, `escalated`, `resolved
 
 | Event | When | `actor_id` | `data` fields |
 |---|---|---|---|
-| `TicketCreated` | A ticket is submitted | requester | `title`, `type` (`incident` or `request`, from `TicketType` in `backend/app/taxonomy.py`), `category`, `priority`, `support_group`, `requester_id` |
-| `TicketAssigned` | Assignee or support group changes | agent or admin | `assignee_id`, `support_group`, `previous_assignee_id` |
+| `TicketCreated` | A ticket is submitted | requester | `title`, `type` (`incident` or `request`, from `TicketType` in `backend/app/taxonomy.py`), `number` (e.g. `INC-1005`), `category`, `priority`, `support_group`, `requester_id` |
+| `TicketAssigned` | Assignee or support group changes (not on other updates, #199) | agent or admin | `assignee_id`, `group_id`, `support_group` (name), `previous_assignee_id` |
 | `TicketStatusChanged` | Any status change | user who changed it | `from_status`, `to_status` |
 | `CommentAdded` | A comment is posted | comment author | `comment_id`, `author_id`, `internal` (bool, agent-only note) |
 | `SLAWarning` | SLA due time is close (sent once per ticket) | `null` | `sla_due_at`, `minutes_remaining`, `priority` |
 | `SLABreached` | SLA due time has passed and the ticket is still open | `null` | `sla_due_at`, `minutes_overdue`, `priority` |
+
+**Triage SLA (#188).** `monitor_triage()` sends the same two events for a ticket nobody has triaged (no assignee, not started, and not all of category, priority and group set) by its `triage_due_at`. Their `data` has `"kind": "triage"`, `due_at`, `minutes_remaining` or `minutes_overdue`, and `notify_user_ids`: the agents of the group the AI suggested, or every agent if it suggested none. A breach also writes the audit entry `ticket.triage_breached`.
 | `TicketResolved` | Status becomes `resolved` | agent | `resolution` (text), `resolved_by_id`, `ai_suggestion_used` (bool) |
 | `TicketClosed` | Status becomes `closed` | requester, agent or `null` (auto-close) | `closed_reason` (`confirmed`, `auto_closed`, `cancelled`) |
 
@@ -104,14 +106,17 @@ Fields inside `data` may be added without bumping `schema_version`, so consumers
 
 | Event | Who is notified | Message |
 |---|---|---|
-| `TicketCreated` | requester (`data.requester_id`, else `actor_id`) | We received your ticket #5 "VPN down". |
-| `TicketAssigned` | new assignee; requester | Ticket #5 was assigned to you. / Your ticket #5 was assigned to Network Ops. |
-| `TicketStatusChanged` | requester (skipped for `resolved` and `closed`, which have their own events) | Your ticket #5 is now in progress. |
-| `CommentAdded` | assignee; requester too unless `internal` is true; never the author | New comment on (your) ticket #5. |
-| `SLAWarning` / `SLABreached` | assignee | SLA warning: ticket #5 is due in 15 minutes. |
-| `TicketResolved` | requester | Your ticket #5 was resolved. Resolution: ... |
-| `TicketClosed` | requester | Your ticket #5 was closed. |
+| `TicketCreated` | requester (`data.requester_id`, else `actor_id`) | We received your ticket INC-1005 "VPN down". |
+| `TicketAssigned` with a new assignee | new assignee; requester | Ticket INC-1005 was assigned to you. / Your ticket INC-1005 was assigned to Network Ops. |
+| `TicketAssigned`, same assignee (only the group changed) | requester | Your ticket INC-1005 was routed to Network Ops. |
+| `TicketStatusChanged` | requester (skipped for `resolved` and `closed`, which have their own events, and for `assigned`, which `TicketAssigned` covers) | Your ticket INC-1005 is now in progress. |
+| `CommentAdded` | assignee; requester too unless `internal` is true; never the author | New comment on (your) ticket INC-1005. |
+| `SLAWarning` / `SLABreached` | assignee | SLA warning: ticket INC-1005 is due in 15 minutes. |
+| `SLAWarning` / `SLABreached` with `kind: "triage"` | `notify_user_ids` | Triage due: ticket INC-1005 needs triage within 3 minutes. / Triage overdue: ticket INC-1005 is waiting for triage by 5 minutes. |
+| `TicketResolved` | requester | Your ticket INC-1005 was resolved. Resolution: ... |
+| `TicketClosed` | requester | Your ticket INC-1005 was closed. |
 
+- Messages name the ticket by the number people see in the app, read from the `tickets` table (`TicketCreated` carries it as `data.number`). They fall back to `#5`, the database id, only if the number is unknown.
 - The person who caused an event is not notified about it, except for the `TicketCreated` confirmation.
 - Except for `TicketCreated`, the requester and assignee are read from the `tickets` table. Until that table exists (Week 1 task 12), those events are logged and deleted without notifying anyone.
 - `notifications` has a unique `(event_id, user_id)`, so a redelivered event never notifies anyone twice (rule 1 above).

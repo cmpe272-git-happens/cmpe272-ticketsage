@@ -107,6 +107,21 @@ def test_status_history_follows_the_lifecycle(db: Session) -> None:
         assert "ticket.created" in actions
 
 
+def test_seeded_notifications_name_the_ticket_number(db: Session) -> None:
+    """The bell shows INC-5006 like the live notifications do, not the database id (#199)."""
+    seed_demo(db, now=NOW)
+    db.commit()
+
+    for ticket in _demo_tickets(db):
+        messages = list(
+            db.scalars(select(Notification.message).where(Notification.ticket_id == ticket.id))
+        )
+        assert messages
+        for message in messages:
+            assert ticket.number in message
+            assert f"#{ticket.id}" not in message
+
+
 def test_open_tickets_near_and_past_sla(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     seed_demo(db, now=NOW)
     db.commit()

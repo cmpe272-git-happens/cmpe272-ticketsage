@@ -10,9 +10,13 @@ import { Button } from '../ui/Button'
 import { TextAreaField } from '../ui/fields'
 import { Spinner } from '../ui/Spinner'
 
+/** "You", or the author's name (#187); the requester's comments are marked as theirs. */
 function authorLabel(comment: Comment, ticket: Ticket, viewer: User): string {
   if (comment.author_id === viewer.id) return 'You'
-  if (comment.author_id === ticket.requester_id) return 'Requester'
+  if (comment.author_id === ticket.requester_id) {
+    return comment.author_name ? `${comment.author_name} (requester)` : 'Requester'
+  }
+  if (comment.author_name) return isSupportStaff(viewer.role) ? comment.author_name : `${comment.author_name} (support team)`
   return isSupportStaff(viewer.role) ? `Agent #${comment.author_id}` : 'Support team'
 }
 

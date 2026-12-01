@@ -43,6 +43,8 @@ from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from app.ai.classify import build_ticket_text, classify
+from app.ai.duplicates import embed_missing, embed_ticket
+from app.ai.injection import check_injection, rejected_for_injection
 from app.ai.llm.base import LLM
 from app.ai.rag import suggest_resolution
 from app.ai.suggestions import save_suggestion, start_suggestion
@@ -51,9 +53,12 @@ from app.db import SessionLocal
 from app.events.publisher import make_sqs_client
 from app.events.schemas import EVENT_SCHEMA_VERSION, EventType, TicketEvent
 from app.kb.embeddings import Embedder
+from app.logging_config import configure_logging
+from app.metrics import WORKER_MESSAGES, start_worker_metrics_server
 from app.models.ai import AISuggestionRecord
 from app.models.core import Ticket, User
 from app.pii import MaskedText, mask_pii
+from app.services.sla import set_triage_due
 from app.services.tickets import audit
 from app.taxonomy import AISuggestionStatus, Role
 
@@ -117,7 +122,12 @@ class AIWorker:
         if self._visibility_timeout is not None:
             request["VisibilityTimeout"] = self._visibility_timeout
         messages = self._sqs.receive_message(**request).get("Messages", [])
-        return sum(self.handle_message(message) for message in messages)
+        handled = 0
+        for message in messages:
+            ok = self.handle_message(message)
+            WORKER_MESSAGES.labels("ai", "handled" if ok else "failed").inc()
+            handled += ok
+        return handled
 
     def handle_message(self, message: dict[str, Any]) -> bool:
         """Handle one SQS message, then delete it. False leaves it for a retry or the DLQ."""
@@ -192,12 +202,29 @@ class AIWorker:
             record = latest or start_suggestion(session, ticket_id)
             session.commit()  # the AI panel now shows "AI is analysing this ticket"
 
-            text = masked_ticket(session, ticket)
-            classification = classify(text, self._classify_llm)
-            resolution = suggest_resolution(
-                session, text, self._embedder, self._rag_llm, role=Role.AGENT
-            )
+            # For duplicate detection (#70): local model, no LLM call.
+            embed_ticket(session, ticket_id, masked_ticket(session, ticket), self._embedder)
+
+            injection = check_injection(f"{ticket.title}\n{ticket.description}")
+            if injection.flagged:
+                # Never sent to the LLM: the agent triages it by hand (#66).
+                logger.warning(
+                    "Ticket %s looks like a prompt injection (%s); not sent to the LLM",
+                    ticket_id,
+                    ", ".join(injection.patterns),
+                )
+                classification, resolution = rejected_for_injection(), None
+            else:
+                text = masked_ticket(session, ticket)
+                classification = classify(text, self._classify_llm)
+                resolution = suggest_resolution(
+                    session, text, self._embedder, self._rag_llm, role=Role.AGENT
+                )
             save_suggestion(session, ticket_id, classification, resolution, record=record)
+            # The triage deadline follows the AI's suggested priority (#188); the ticket's
+            # own priority is still only set by an agent.
+            if record.priority:
+                set_triage_due(session, ticket, record.priority)
             audit(
                 session,
                 None,  # done by the system, not a person
@@ -218,6 +245,7 @@ class AIWorker:
                     "input_tokens": record.input_tokens,
                     "output_tokens": record.output_tokens,
                     "latency_ms": round(record.latency_ms),
+                    "injection_patterns": list(injection.patterns),
                 },
             )
             session.commit()
@@ -303,6 +331,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Triage every open ticket that has no suggestion yet, then exit",
     )
     parser.add_argument(
+        "--embed-missing",
+        action="store_true",
+        help="Embed open tickets that have no embedding yet (duplicate detection), then exit."
+        " No LLM calls",
+    )
+    parser.add_argument(
         "--confirm",
         action="store_true",
         help="Needed for --backfill with a real LLM (about 2 calls per ticket)",
@@ -310,10 +344,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     settings = get_settings()
-    logging.basicConfig(
-        level=settings.log_level.upper(),
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+    configure_logging(settings.log_level, settings.log_format)
     # Imported here so --help works without loading the LLM SDKs or the embedding model.
     from app.ai.llm.factory import get_classify_llm, get_rag_llm
     from app.kb.embeddings import SentenceTransformerEmbedder
@@ -329,6 +360,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     provider = settings.llm_provider.strip().lower()
     logger.info("AI worker using LLM provider %s", provider)
 
+    if args.embed_missing:
+        with SessionLocal() as session:
+            done = embed_missing(session, worker._embedder, masked_ticket)
+        logger.info("Embedded %d open ticket(s) for duplicate detection", done)
+        return 0
     if args.backfill:
         if provider != "fake" and not args.confirm:
             logger.error(
@@ -345,6 +381,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         worker.poll_once()
         return 0
 
+    if start_worker_metrics_server(settings.worker_metrics_port):
+        logger.info("Serving metrics on port %d", settings.worker_metrics_port)
     stop = threading.Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, lambda *_: stop.set())

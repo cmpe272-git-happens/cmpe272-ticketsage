@@ -6,9 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.ai.decisions import DecisionError, DecisionOutcome, decide
-from app.ai.schemas import AcceptRequest, AISuggestion, OverrideRequest
+from app.ai.feedback import FeedbackError, give_feedback, with_feedback
+from app.ai.schemas import AcceptRequest, AISuggestion, FeedbackRequest, OverrideRequest
 from app.ai.suggestions import latest_suggestion
-from app.api.tickets import emit
+from app.api.tickets import assignment_data, emit
 from app.db import get_db
 from app.events import EventType
 from app.models.core import Ticket, User
@@ -21,7 +22,7 @@ router = APIRouter(prefix="/tickets", tags=["ai"])
 def get_ai_suggestion(
     ticket_id: int,
     db: Annotated[Session, Depends(get_db)],
-    _: Annotated[User, Depends(require_roles("agent", "admin"))],
+    user: Annotated[User, Depends(require_roles("agent", "admin"))],
 ) -> AISuggestion:
     """The latest AI suggestion for a ticket. 404 if the ticket or a suggestion doesn't exist."""
     if db.get(Ticket, ticket_id) is None:
@@ -29,6 +30,25 @@ def get_ai_suggestion(
     suggestion = latest_suggestion(db, ticket_id)
     if suggestion is None:
         raise HTTPException(status_code=404, detail="No AI suggestion for this ticket")
+    return with_feedback(db, suggestion, user.id)
+
+
+@router.post("/{ticket_id}/ai-suggestion/feedback", response_model=AISuggestion)
+def ai_suggestion_feedback(
+    ticket_id: int,
+    request: FeedbackRequest,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(require_roles("agent", "admin"))],
+) -> AISuggestion:
+    """Thumbs up or down on a suggestion. Voting again changes the vote."""
+    try:
+        suggestion = give_feedback(
+            db, ticket_id, request.suggestion_id, user.id, request.rating, request.comment
+        )
+    except FeedbackError as exc:
+        db.rollback()
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    db.commit()
     return suggestion
 
 
@@ -69,10 +89,11 @@ def _decide(
     db.commit()
     if outcome.group_changed:
         ticket = db.get(Ticket, ticket_id)
+        # Accepting or overriding routes the ticket to a group; the assignee stays the same.
         emit(
             EventType.TICKET_ASSIGNED,
             ticket,
             user.id,
-            {"assignee_id": ticket.assignee_id, "group_id": ticket.group_id},
+            assignment_data(db, ticket, ticket.assignee_id),
         )
-    return outcome.suggestion
+    return with_feedback(db, outcome.suggestion, user.id)

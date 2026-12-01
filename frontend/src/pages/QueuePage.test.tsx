@@ -1,28 +1,67 @@
 import { screen, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 
+import { API_BASE_URL } from '../config'
 import { renderApp } from '../test/renderApp'
+import { server } from '../test/server'
 
 async function queueRows() {
   return within(await screen.findByRole('table')).getAllByRole('row').slice(1)
 }
 
 describe('QueuePage', () => {
-  it('lists every open ticket with the most urgent SLA first', async () => {
+  it('shows the triage deadline and the AI suggestion for untriaged tickets (#188)', async () => {
+    const soon = new Date(Date.now() + 12 * 60 * 1000).toISOString()
+    server.use(
+      http.get(`${API_BASE_URL}/tickets/triage-hints`, () =>
+        HttpResponse.json([
+          {
+            ticket_id: 4,
+            triage_due_at: soon,
+            triage_breached: false,
+            ai_category: 'security',
+            ai_priority: 'critical',
+            ai_support_group_id: 4,
+          },
+        ]),
+      ),
+    )
     renderApp({ route: '/queue', signedInAs: 'agent' })
 
+    const row = (await queueRows()).find((r) => r.textContent!.includes('INC-1004'))!
+    expect(await within(row).findByText(/AI suggests/)).toHaveTextContent('AI suggests: Critical · Identity & Access')
+    expect(row).toHaveTextContent('Pending triage')
+    expect(row).toHaveTextContent('Triage due in 11m')
+    // Due in 12 minutes: right after the breached ticket, before the ones due in hours.
+    const order = (await queueRows()).map((r) => r.querySelector('td')!.textContent)
+    expect(order.slice(0, 2)).toEqual(['INC-1006Incident', 'INC-1004Incident'])
+  })
+
+  it('still works when the triage hints fail to load', async () => {
+    server.use(http.get(`${API_BASE_URL}/tickets/triage-hints`, () => HttpResponse.json({}, { status: 500 })))
+    renderApp({ route: '/queue', signedInAs: 'agent' })
+
+    expect(await queueRows()).toHaveLength(6)
+    expect(screen.queryByText(/AI suggests/)).not.toBeInTheDocument()
+  })
+
+  it('lists every open ticket with the most urgent SLA or triage deadline first', async () => {
+    renderApp({ route: '/queue', signedInAs: 'agent' })
+
+    expect(await screen.findAllByText(/Triage (due|overdue)/)).not.toHaveLength(0)
     const rows = await queueRows()
     expect(rows.map((row) => row.querySelector('td')!.textContent)).toEqual([
       'INC-1006Incident', // breached
+      'INC-1004Incident', // untriaged: by its triage deadline (#188)
       'REQ-1002Service request', // due soon
       'INC-1001Incident',
+      'REQ-1005Service request', // untriaged: by its triage deadline
       'INC-1007Incident',
-      'REQ-1005Service request', // no SLA yet: oldest first
-      'INC-1004Incident',
     ])
     expect(rows[0]).toHaveTextContent('SLA breached')
-    expect(rows[1]).toHaveTextContent('Due soon')
-    expect(rows[2]).toHaveTextContent('You') // INC-1001 is assigned to agent1
+    expect(rows[2]).toHaveTextContent('Due soon')
+    expect(rows[3]).toHaveTextContent('You') // INC-1001 is assigned to agent1
     expect(screen.getByRole('status')).toHaveTextContent('6 open · 1 SLA breached · 1 due soon')
   })
 

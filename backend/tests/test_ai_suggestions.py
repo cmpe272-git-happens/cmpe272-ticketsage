@@ -22,7 +22,7 @@ from app.db import Base, engine, get_db
 from app.kb.chunking import parse_document
 from app.kb.ingest import create_kb_tables, ingest_documents
 from app.main import app
-from app.models.ai import AISuggestionRecord
+from app.models.ai import AIFeedbackRecord, AISuggestionRecord
 from app.models.core import SupportGroup, Ticket, User
 from app.models.kb import KBDocument
 from app.pii import mask_pii
@@ -46,7 +46,7 @@ keywords: vpn, gateway
 Restart the VPN gateway when VPN authentication failed for many users.
 """
 
-TABLES = [t.__table__ for t in (SupportGroup, User, Ticket, AISuggestionRecord)]
+TABLES = [t.__table__ for t in (SupportGroup, User, Ticket, AISuggestionRecord, AIFeedbackRecord)]
 TICKET_TEXT = mask_pii(
     build_ticket_text("VPN not connecting", "VPN authentication failed", "incident")
 )
