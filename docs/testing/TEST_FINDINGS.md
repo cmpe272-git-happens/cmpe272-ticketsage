@@ -63,7 +63,9 @@ No production code was changed for this finding.
 
 ## Confirmed bugs
 
-No confirmed functional, security, or production defect was established by the successfully executed checks.
+No confirmed exploitable functional or security defect was established by the successfully executed checks.
+
+Source review did identify three conditional security risks documented in `SECURITY_TEST_REPORT.md`: an insecure default JWT secret, an unauthenticated metrics endpoint if the backend is directly reachable, and missing visible security-header configuration. These require deployment verification and should not be described as confirmed exploits.
 
 The findings above are environment or coverage blockers, not claims that the application itself is broken.
 

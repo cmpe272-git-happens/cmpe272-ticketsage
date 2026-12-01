@@ -25,5 +25,35 @@ This report covers the implemented authentication, RBAC, object access, input va
 
 ## Findings
 
-No confirmed exploitable vulnerability was established by the executed checks. The primary security limitation is incomplete backend and browser execution in this environment.
+### SEC-CONFIG-001 — Insecure default JWT signing secret
+
+**Severity:** High if the default reaches a deployed environment; otherwise a configuration risk.
+
+**Evidence:** `backend/app/config.py` and `.env.example` use `JWT_SECRET=change-me` as the default/example value.
+
+**Impact:** If production starts without overriding `JWT_SECRET`, an attacker who knows the public default could forge HS256 tokens and impersonate users. This was not confirmed against the deployed environment.
+
+**Recommended remediation:** Require a strong deployment-provided secret in production and fail startup when the default value is used. Do not print or commit the replacement secret.
+
+### SEC-CONFIG-002 — Backend metrics endpoint is unauthenticated when directly reachable
+
+**Severity:** Medium, dependent on network exposure.
+
+**Evidence:** `backend/app/api/metrics.py` exposes `GET /metrics` without authentication. The production Caddy configuration blocks `/api/metrics`, which reduces public exposure, but direct backend or internal-network access may still expose operational metrics.
+
+**Impact:** Request routes/status counts and AI/worker operational metrics could aid reconnaissance or reveal sensitive operational information if the backend port is exposed.
+
+**Recommended remediation:** Keep the endpoint reachable only from the Prometheus network or protect it with network policy/authentication. Confirm the deployed security group does not expose the backend port publicly.
+
+### SEC-CONFIG-003 — Security headers were not observed in configuration review
+
+**Severity:** Low/Medium, dependent on deployment.
+
+**Evidence:** The reviewed Caddy configuration enables HTTPS/encoding but does not visibly set CSP, HSTS, frame protection, or Referrer-Policy headers.
+
+**Impact:** Browser defense-in-depth is reduced if these headers are not supplied elsewhere.
+
+**Recommended remediation:** Verify response headers on the deployed HTTPS endpoint and add an appropriate security-header policy if absent.
+
+No exploit was executed for these configuration risks. The primary limitation remains incomplete backend runtime testing.
 
