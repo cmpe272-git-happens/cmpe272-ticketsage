@@ -53,6 +53,38 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('Enter your password.')
   })
 
+  it('shows and hides the password without submitting the form', async () => {
+    const { user } = renderApp({ route: '/login' })
+
+    const password = screen.getByLabelText('Password')
+    await user.type(password, MOCK_PASSWORD)
+    expect(password).toHaveAttribute('type', 'password')
+
+    await user.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(password).toHaveAttribute('type', 'text')
+    expect(password).toHaveValue(MOCK_PASSWORD)
+    expect(screen.getByRole('button', { name: 'Hide password' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(password).toHaveAttribute('type', 'password')
+    expect(screen.getByRole('button', { name: 'Show password' })).toHaveAttribute('aria-pressed', 'false')
+
+    // The toggle never submits: the empty email would otherwise show a validation error.
+    expect(screen.getByLabelText('Work email')).not.toHaveAccessibleDescription()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('keeps validation errors under the password field with the toggle in place', async () => {
+    const { user } = renderApp({ route: '/login' })
+
+    await user.click(screen.getByRole('button', { name: 'Show password' }))
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    const password = screen.getByLabelText('Password')
+    expect(password).toHaveAttribute('type', 'text')
+    expect(password).toHaveAccessibleDescription('Enter your password.')
+  })
+
   it('signs out, and the next user starts on their own home page rather than the last page', async () => {
     const { user } = renderApp({ route: '/tickets/new', signedInAs: 'employee' })
 
