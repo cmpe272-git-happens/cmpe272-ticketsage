@@ -21,6 +21,39 @@ describe('MyTicketsPage', () => {
     expect(rows[2]).toHaveTextContent('Resolved')
   })
 
+  it('filters by status and type, and clears the filters', async () => {
+    const { user } = renderApp({ route: '/tickets', signedInAs: 'employee' })
+    await screen.findByRole('table')
+
+    await user.selectOptions(screen.getByLabelText('Status'), 'resolved')
+    let rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveTextContent('INC-1003')
+
+    await user.selectOptions(screen.getByLabelText('Type'), 'request')
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'No tickets match these filters' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(3)
+  })
+
+  it('sorts by priority by severity and reverses on a second click', async () => {
+    const { user } = renderApp({ route: '/tickets', signedInAs: 'employee' })
+    const table = await screen.findByRole('table')
+    const header = within(table).getByRole('columnheader', { name: 'Priority' })
+    const firstRow = () => within(screen.getByRole('table')).getAllByRole('row')[1]
+
+    await user.click(within(header).getByRole('button', { name: 'Priority' }))
+    expect(header).toHaveAttribute('aria-sort', 'ascending')
+    expect(firstRow()).toHaveTextContent('High')
+
+    await user.click(within(header).getByRole('button', { name: /Priority/ }))
+    expect(header).toHaveAttribute('aria-sort', 'descending')
+    expect(firstRow()).toHaveTextContent('Low')
+  })
+
   it('shows an empty state when the user has no tickets', async () => {
     renderApp({ route: '/tickets', signedInAs: 'agent' })
 
