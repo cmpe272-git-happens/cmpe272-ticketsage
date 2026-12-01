@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { listAllTickets, listQueue, listTriageHints, ticketKeys } from '../api/tickets'
@@ -8,7 +9,7 @@ import { useAuth } from '../auth/useAuth'
 import { Alert } from '../components/ui/Alert'
 import { PriorityBadge, SlaBadge, StatusBadge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
-import { SelectField } from '../components/ui/fields'
+import { SelectField, TextField } from '../components/ui/fields'
 import { Spinner } from '../components/ui/Spinner'
 import { assigneeLabel, CATEGORY_LABELS, formatDateTime, PRIORITY_LABELS, TYPE_LABELS } from '../lib/labels'
 import { isOpen } from '../lib/lifecycle'
@@ -23,6 +24,18 @@ function groupIdOf(view: View): number | null {
 }
 
 type Hints = Map<number, TriageHint>
+
+/** Letters and digits only, so "inc1004" or "1004" finds INC-1004. */
+const compact = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+/** Search (#207): case-insensitive match on the ticket number, title or description. */
+function matchesSearch(ticket: Ticket, search: string): boolean {
+  const query = search.trim().toLowerCase()
+  if (!query) return true
+  if (ticket.title.toLowerCase().includes(query) || ticket.description.toLowerCase().includes(query)) return true
+  const number = compact(query)
+  return number !== '' && compact(ticket.number).includes(number)
+}
 
 /**
  * Most urgent first: the resolution SLA, or for untriaged tickets the triage due time (#188),
@@ -134,6 +147,8 @@ export function QueuePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const view: View = searchParams.get('view') ?? 'all'
   const groupId = groupIdOf(view)
+  const [search, setSearch] = useState('')
+  const searching = search.trim() !== ''
 
   const everyone = useQuery({
     queryKey: ticketKeys.everyone,
@@ -158,6 +173,7 @@ export function QueuePage() {
       if (view === 'mine') return ticket.assignee_id === user!.id
       return true
     })
+    .filter((ticket) => matchesSearch(ticket, search))
     .sort(byUrgency(hints))
 
   const breached = tickets.filter((t) => slaState(t).kind === 'breached').length
@@ -170,23 +186,34 @@ export function QueuePage() {
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Queue</h1>
           <p className="mt-1 text-sm text-slate-500">Open tickets, most urgent SLA or triage deadline first.</p>
         </div>
-        <div className="w-full sm:w-72">
-          <SelectField
-            label="Show"
-            value={view}
-            onChange={(event) => setSearchParams(event.target.value === 'all' ? {} : { view: event.target.value })}
-          >
-            <option value="all">All open tickets</option>
-            <option value="unrouted">Not routed to a group</option>
-            <option value="mine">Assigned to me</option>
-            <optgroup label="Support group queues">
-              {groups.map((group) => (
-                <option key={group.id} value={`group-${group.id}`}>
-                  {group.name}
-                </option>
-              ))}
-            </optgroup>
-          </SelectField>
+        <div className="flex w-full flex-col gap-4 sm:w-auto sm:flex-row">
+          <div className="w-full sm:w-64">
+            <TextField
+              label="Search"
+              type="search"
+              placeholder="Number, title or description"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+          <div className="w-full sm:w-72">
+            <SelectField
+              label="Show"
+              value={view}
+              onChange={(event) => setSearchParams(event.target.value === 'all' ? {} : { view: event.target.value })}
+            >
+              <option value="all">All open tickets</option>
+              <option value="unrouted">Not routed to a group</option>
+              <option value="mine">Assigned to me</option>
+              <optgroup label="Support group queues">
+                {groups.map((group) => (
+                  <option key={group.id} value={`group-${group.id}`}>
+                    {group.name}
+                  </option>
+                ))}
+              </optgroup>
+            </SelectField>
+          </div>
         </div>
       </div>
 
@@ -225,8 +252,17 @@ export function QueuePage() {
 
       {active.isSuccess && tickets.length === 0 && (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-          <h2 className="text-base font-semibold text-slate-900">Nothing in this queue</h2>
-          <p className="mt-1 text-sm text-slate-500">No open tickets match this view.</p>
+          {searching ? (
+            <>
+              <h2 className="text-base font-semibold text-slate-900">No tickets match your search</h2>
+              <p className="mt-1 text-sm text-slate-500">Try another word, or clear the search box.</p>
+            </>
+          ) : (
+            <>
+              <h2 className="text-base font-semibold text-slate-900">Nothing in this queue</h2>
+              <p className="mt-1 text-sm text-slate-500">No open tickets match this view.</p>
+            </>
+          )}
         </div>
       )}
 
