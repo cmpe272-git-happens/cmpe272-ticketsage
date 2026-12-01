@@ -10,7 +10,8 @@ const PASSWORD = 'ticketsage'
 export async function signIn(page: Page, email: string): Promise<void> {
   if (!page.url().endsWith('/login')) await page.goto('/login')
   await page.getByLabel('Work email').fill(email)
-  await page.getByLabel('Password').fill(PASSWORD)
+  // exact: the Show password button's label also contains "Password".
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
 }
