@@ -10,9 +10,12 @@ import { Alert } from '../components/ui/Alert'
 import { PriorityBadge, SlaBadge, StatusBadge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { SelectField, TextField } from '../components/ui/fields'
+import { SortableHeader } from '../components/ui/SortableHeader'
 import { Spinner } from '../components/ui/Spinner'
 import { assigneeLabel, CATEGORY_LABELS, formatDateTime, PRIORITY_LABELS, STATUS_LABELS, TYPE_LABELS } from '../lib/labels'
 import { isOpen } from '../lib/lifecycle'
+import { byPriority } from '../lib/priority'
+import { nextSort, type SortState as SortStateOf } from '../lib/sort'
 import { formatDuration, slaSortKey, slaState, triageRemainingMs } from '../lib/sla'
 
 /** "all", "unrouted", "mine", or "group-<id>" (uses GET /tickets/queues/{id}). */
@@ -50,15 +53,9 @@ function byUrgency(hints: Hints) {
 }
 
 type SortColumn = 'ticket' | 'priority' | 'status' | 'sla' | 'opened'
-type SortDirection = 'asc' | 'desc'
-type SortState = { column: SortColumn; direction: SortDirection } | null
+type SortState = SortStateOf<SortColumn>
 
-const PRIORITY_ORDER: Array<TicketPriority | null> = ['critical', 'high', 'medium', 'low', null]
 const OPEN_STATUSES: TicketStatus[] = ['new', 'assigned', 'in_progress', 'escalated']
-
-function byPriority(a: Ticket, b: Ticket): number {
-  return PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority)
-}
 
 function compareTickets(a: Ticket, b: Ticket, column: SortColumn, hints: Hints): number {
   switch (column) {
@@ -73,33 +70,6 @@ function compareTickets(a: Ticket, b: Ticket, column: SortColumn, hints: Hints):
     case 'opened':
       return a.created_at.localeCompare(b.created_at)
   }
-}
-
-function SortableHeader({
-  children,
-  column,
-  sort,
-  onSort,
-}: {
-  children: string
-  column: SortColumn
-  sort: SortState
-  onSort: (column: SortColumn) => void
-}) {
-  const active = sort?.column === column
-  const direction = active ? sort.direction : undefined
-  return (
-    <th
-      scope="col"
-      aria-sort={direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : 'none'}
-      className="px-4 py-3"
-    >
-      <button type="button" className="inline-flex items-center gap-1 hover:text-slate-900" onClick={() => onSort(column)}>
-        {children}
-        {active && <span aria-hidden="true">{direction === 'asc' ? '▲' : '▼'}</span>}
-      </button>
-    </th>
-  )
 }
 
 /** "AI suggests: Critical · Identity & Access", marked as a suggestion (the ticket is unchanged). */
@@ -257,13 +227,7 @@ export function QueuePage() {
       return sort.direction === 'asc' ? result : -result
     })
 
-  const updateSort = (column: SortColumn) => {
-    setSort((current) =>
-      current?.column === column
-        ? { column, direction: current.direction === 'asc' ? 'desc' : 'asc' }
-        : { column, direction: 'asc' },
-    )
-  }
+  const updateSort = (column: SortColumn) => setSort((current) => nextSort(current, column))
 
   const clearFilters = () => {
     setPriorityFilter('any')
