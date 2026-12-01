@@ -382,13 +382,21 @@ def add_comment(
         ticket_id=ticket_id,
         author_id=user.id,
         body=request.body.strip(),
-        is_internal=request.is_internal,
+        # Internal notes are for staff (#211); an employee's comment is always public.
+        is_internal=request.is_internal and user.role in {"agent", "admin"},
     )
     db.add(comment)
+    db.flush()  # gives the comment its id for the audit entry
     audit(db, user.id, "ticket.comment_added", ticket_id, {"comment_id": comment.id})
     db.commit()
     db.refresh(comment)
-    emit(EventType.COMMENT_ADDED, ticket, user.id, {"comment_id": comment.id})
+    # `internal` keeps the requester from being notified of an internal note (#212).
+    emit(
+        EventType.COMMENT_ADDED,
+        ticket,
+        user.id,
+        {"comment_id": comment.id, "author_id": user.id, "internal": comment.is_internal},
+    )
     return comment
 
 
@@ -406,6 +414,9 @@ def list_comments(
         .where(TicketComment.ticket_id == ticket_id)
         .order_by(TicketComment.created_at)
     )
+    if user.role not in {"agent", "admin"}:
+        # Internal notes are for staff only (#211), not just hidden by the UI.
+        query = query.where(TicketComment.is_internal.is_(False))
     return list(db.scalars(query))
 
 
