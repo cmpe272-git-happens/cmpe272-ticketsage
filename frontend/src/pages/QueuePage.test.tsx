@@ -123,6 +123,41 @@ describe('QueuePage', () => {
     expect(rows[0]).toHaveTextContent("Can't open the AWS console from the office network")
   })
 
+  it('searches by number, title or description, together with the view (#207)', async () => {
+    const { user } = renderApp({ route: '/queue', signedInAs: 'agent' })
+    await queueRows()
+    const search = screen.getByLabelText('Search')
+
+    await user.type(search, 'vpn')
+    let rows = await queueRows()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveTextContent('VPN not connecting after password change')
+    expect(screen.getByRole('status')).toHaveTextContent('1 open')
+
+    await user.clear(search)
+    await user.type(search, '550 REJECTED') // description, any case
+    rows = await queueRows()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveTextContent('INC-1006')
+
+    await user.clear(search)
+    await user.type(search, 'inc1004') // number without the dash
+    rows = await queueRows()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveTextContent('INC-1004')
+
+    await user.selectOptions(screen.getByLabelText('Show'), 'Cloud') // search + view
+    expect(await screen.findByRole('heading', { name: 'No tickets match your search' })).toBeInTheDocument()
+
+    await user.clear(search)
+    rows = await queueRows()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveTextContent("Can't open the AWS console from the office network")
+
+    await user.selectOptions(screen.getByLabelText('Show'), 'all')
+    expect(await queueRows()).toHaveLength(6)
+  })
+
   it('shows an empty state when nothing matches', async () => {
     const { user } = renderApp({ route: '/queue?view=mine', signedInAs: 'admin' })
 
