@@ -64,7 +64,119 @@ Backend Python test tools were installed in an isolated temporary environment. T
 
 The browser suite initially exposed an overly strict assertion in the new test: the filtered status correctly included `SLA breached` after `2 open`. The assertion was corrected to verify the required count with `toContainText`, and the complete suite then passed.
 
-## 5. Security review
+## 5. Detailed test cases and outcomes
+
+| ID | Test case | Steps / sample input | Expected outcome | Actual outcome | Status |
+|---|---|---|---|---|---|
+| NAV-FE-001 | Frontend unit suite | Run `npm test` | All frontend tests execute | 14 files and 85 tests passed | PASS |
+| NAV-FE-002 | Type safety | Run `npm run typecheck` | TypeScript reports no errors | Passed | PASS |
+| NAV-FE-003 | Static lint | Run `npm run lint` | No lint violations | Passed | PASS |
+| NAV-FE-004 | Production build | Run `npm run build` | Vite creates production assets | Build completed successfully | PASS |
+| NAV-E2E-001 | Login/password visibility | Open login, show password, choose demo account, sign in | My tickets page appears | Passed | PASS |
+| NAV-E2E-002 | Employee access control | Sign in as employee; navigate to `/queue` | Access-denied page appears | Passed | PASS |
+| NAV-E2E-003 | Admin dashboard | Sign in as admin; open dashboard | Volume and SLA tiles appear | Passed | PASS |
+| NAV-E2E-004 | Ticket lifecycle | Employee creates ticket; agent accepts AI triage, comments, resolves | Employee sees resolved ticket and notification | Passed | PASS |
+| NAV-E2E-005 | Queue priority filter | Sign in as agent; choose `Priority=High` | Two matching tickets and filtered summary appear | Passed | PASS |
+| NAV-E2E-006 | Clear Queue filters | Click `Clear filters` after filtering | Full open queue returns | Passed | PASS |
+| NAV-E2E-007 | Queue priority sort | Click Priority header twice | Direction reverses and `aria-sort` changes | Passed | PASS |
+| NAV-BE-001 | Backend lint | Run `ruff check .` | No Python lint errors | Passed | PASS |
+| NAV-BE-002 | Backend format | Run `ruff format --check .` | All files already formatted | 121 files formatted | PASS |
+| NAV-BE-003 | Backend pytest collection | Run `pytest -ra` | Test modules collect and execute | 39 collection errors from missing app dependencies | BLOCKED |
+| NAV-SEC-001 | JWT default configuration review | Inspect `JWT_SECRET` default | Production must not use a public default | `change-me` default exists; deployment override not verified | REVIEW |
+| NAV-SEC-002 | Metrics exposure review | Inspect `/metrics` route and Caddy path | Metrics should be internal-only | Caddy blocks public path; direct backend exposure not tested | REVIEW |
+| NAV-SEC-003 | Security headers review | Inspect production Caddy config | Expected headers should be present or verified at runtime | Not visible in configuration; live response not tested | REVIEW |
+| NAV-SEC-004 | Secret scan | Search repository for key/private-key/token patterns | No real secret committed | Placeholders and synthetic values only | PASS |
+
+`REVIEW` means a source/configuration risk requiring deployment verification; it is not a confirmed exploit. `BLOCKED` means the test could not produce a valid application result.
+
+## 6. Sample implementation code from `main`
+
+The following short excerpts show the implementation behavior that the tests exercised. They are representative samples, not copied application source in full.
+
+### 6.1 Backend JWT validation and RBAC
+
+Source: [`backend/app/security.py`](../../backend/app/security.py)
+
+```python
+payload = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"])
+user_id = int(payload["sub"])
+
+def require_roles(*roles: str):
+    def dependency(user: Annotated[User, Depends(current_user)]) -> User:
+        if user.role not in roles:
+            raise HTTPException(status_code=403, detail="Insufficient role")
+        return user
+
+    return dependency
+```
+
+The security review checked that protected routes use the authenticated user dependency and role restrictions. Full runtime verification remains blocked by incomplete backend dependencies.
+
+### 6.2 Ticket object access
+
+Source: [`backend/app/api/tickets.py`](../../backend/app/api/tickets.py)
+
+```python
+def can_view(ticket: Ticket, user: User) -> bool:
+    return user.role in {"agent", "admin"} or ticket.requester_id == user.id
+```
+
+This is the rule covered by the planned read-only IDOR/BOLA tests: employees should not retrieve another employee’s ticket by changing the numeric ID.
+
+### 6.3 Queue priority sorting and accessible sort state
+
+Source: [`frontend/src/pages/QueuePage.tsx`](../../frontend/src/pages/QueuePage.tsx)
+
+```typescript
+const PRIORITY_ORDER: Array<TicketPriority | null> = [
+  'critical', 'high', 'medium', 'low', null,
+]
+
+function byPriority(a: Ticket, b: Ticket): number {
+  return PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority)
+}
+```
+
+The table exposes the active direction to assistive technology:
+
+```tsx
+<th aria-sort={direction === 'asc' ? 'ascending' : 'descending'}>
+  <button onClick={() => onSort(column)}>{children}</button>
+</th>
+```
+
+### 6.4 New Queue browser test authored for this report
+
+Source: [`frontend/e2e/queue.e2e.ts`](../../frontend/e2e/queue.e2e.ts)
+
+```typescript
+await page.getByLabel('Priority').selectOption('high')
+await expect(page.getByRole('status')).toContainText('2 open')
+
+const priorityHeader = page.getByRole('columnheader', { name: 'Priority' })
+await priorityHeader.getByRole('button', { name: 'Priority' }).click()
+await expect(priorityHeader).toHaveAttribute('aria-sort', 'ascending')
+```
+
+### 6.5 PII/secret masking contract
+
+Source: [`backend/app/pii.py`](../../backend/app/pii.py)
+
+```python
+@dataclass(frozen=True)
+class MaskedText:
+    text: str
+    counts: Mapping[str, int]
+    _token: object = field(default=None, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if self._token is not _CREATED_BY_MASKER:
+            raise TypeError("MaskedText can only be created by app.pii.mask_pii()")
+```
+
+The intended control is that LLM-facing code receives `MaskedText`, not unprocessed ticket text. The backend masking tests are referenced but could not be collected in this environment.
+
+## 7. Security review
 
 ### Confirmed vulnerabilities
 
@@ -88,13 +200,13 @@ The reviewed Caddy configuration does not visibly define CSP, HSTS, frame protec
 
 Backend authentication, RBAC, IDOR/BOLA, SQL injection, PII masking, prompt-injection, CORS, and runtime header tests require the complete backend dependency set and service environment. They are recorded as **BLOCKED**, not PASS.
 
-## 6. Defects and blockers
+## 8. Defects and blockers
 
 No confirmed functional defect was found in the executed frontend, E2E, lint, typecheck, build, or Ruff checks.
 
 The main blocker is backend dependency completeness: pytest starts, but all 39 backend test modules fail during collection because application dependencies are missing. This is a test-environment blocker, not proof of an application defect.
 
-## 7. Referenced team coverage
+## 9. Referenced team coverage
 
 The repository’s pre-existing tests are valuable coverage and were used to identify the application’s test surface. They remain attributed to their original commit authors. Relevant suites include:
 
@@ -104,7 +216,7 @@ The repository’s pre-existing tests are valuable coverage and were used to ide
 
 This report references that coverage without claiming authorship of those pre-existing tests.
 
-## 8. Final assessment
+## 10. Final assessment
 
 The frontend and browser-tested workflows are in a demonstrable state: 85 frontend unit tests and 5 E2E tests passed, together with typecheck, lint, build, and Ruff checks.
 
