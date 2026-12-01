@@ -296,6 +296,22 @@ def get_ticket(
     return ticket
 
 
+def _check_assignment(db: Session, user: User, changes: dict) -> None:
+    """Who may assign, and to whom (#210). Runs before anything changes. `null` unassigns."""
+    if "assignee_id" not in changes and "group_id" not in changes:
+        return
+    if user.role not in {"agent", "admin"}:
+        raise HTTPException(status_code=403, detail="Only agents can assign tickets")
+    assignee_id = changes.get("assignee_id")
+    if assignee_id is not None:
+        assignee = db.get(User, assignee_id)
+        if assignee is None or assignee.role not in {"agent", "admin"}:
+            raise HTTPException(status_code=422, detail="Assignee must be a support agent or admin")
+    group_id = changes.get("group_id")
+    if group_id is not None and db.get(SupportGroup, group_id) is None:
+        raise HTTPException(status_code=422, detail="Support group not found")
+
+
 @router.patch("/{ticket_id}", response_model=TicketResponse)
 def update_ticket(
     ticket_id: int,
@@ -309,6 +325,7 @@ def update_ticket(
     if user.role == "employee" and ticket.requester_id != user.id:
         raise HTTPException(status_code=403, detail="Insufficient role")
     changes = request.model_dump(exclude_unset=True)
+    _check_assignment(db, user, changes)
     previous_assignee_id, previous_group_id = ticket.assignee_id, ticket.group_id
     from_status = _status_value(ticket.status)
     if "status" in changes and changes["status"] is not None:
@@ -316,8 +333,6 @@ def update_ticket(
             raise HTTPException(status_code=403, detail="Only agents can change ticket status")
         change_status(db, ticket, changes.pop("status"), user.id)
     if "assignee_id" in changes or "group_id" in changes:
-        if user.role not in {"agent", "admin"}:
-            raise HTTPException(status_code=403, detail="Only agents can assign tickets")
         if "assignee_id" in changes:
             ticket.assignee_id = changes.pop("assignee_id")
         if "group_id" in changes:

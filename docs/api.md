@@ -37,7 +37,7 @@ Returns `200` with `{ "access_token": "...", "token_type": "bearer", "user": Use
 | `POST` | `/tickets` | Employee creates a ticket. Returns `201 Ticket`. |
 | `GET` | `/tickets?mine=true` | List the current user's tickets. Agents/admins may omit `mine` for the full queue. |
 | `GET` | `/tickets/{id}` | Read a ticket the user owns or an agent/admin can access. |
-| `PATCH` | `/tickets/{id}` | Update fields. Agents/admins may assign tickets; status changes follow the lifecycle state machine. |
+| `PATCH` | `/tickets/{id}` | Update fields. Agents/admins may assign tickets; the assignee must be an agent or admin and the group must exist (`422` otherwise; `null` unassigns). Status changes follow the lifecycle state machine. |
 | `POST` | `/tickets/{id}/comments` | Add `{ "body": "...", "is_internal": false }`. |
 | `GET` | `/tickets/{id}/comments` | List comments oldest first. |
 | `GET` | `/tickets/groups` | List support groups. |
