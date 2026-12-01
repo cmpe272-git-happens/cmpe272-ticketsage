@@ -46,6 +46,33 @@ describe('QueuePage', () => {
     expect(rows[0]).toHaveTextContent('Not routed')
   })
 
+  it('filters by priority and updates the summary', async () => {
+    const { user } = renderApp({ route: '/queue', signedInAs: 'agent' })
+    await queueRows()
+
+    await user.selectOptions(screen.getByLabelText('Priority'), 'high')
+
+    const rows = await queueRows()
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('INC-1006')
+    expect(rows[1]).toHaveTextContent('INC-1001')
+    expect(screen.getByRole('status')).toHaveTextContent('2 open')
+  })
+
+  it('sorts by priority and reverses when the header is clicked again', async () => {
+    const { user } = renderApp({ route: '/queue', signedInAs: 'agent' })
+    await queueRows()
+
+    const priorityHeader = screen.getByRole('columnheader', { name: 'Priority' })
+    await user.click(within(priorityHeader).getByRole('button', { name: 'Priority' }))
+    expect(priorityHeader).toHaveAttribute('aria-sort', 'ascending')
+    expect((await queueRows())[0]).toHaveTextContent('High')
+
+    await user.click(within(priorityHeader).getByRole('button', { name: /Priority/ }))
+    expect(priorityHeader).toHaveAttribute('aria-sort', 'descending')
+    expect((await queueRows())[0]).toHaveTextContent('Pending triage')
+  })
+
   it("shows a support group's queue from the queue endpoint", async () => {
     const { user } = renderApp({ route: '/queue', signedInAs: 'agent' })
     await queueRows()
