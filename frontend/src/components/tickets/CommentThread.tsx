@@ -37,7 +37,7 @@ export function CommentThread({ ticket, user }: { ticket: Ticket; user: User }) 
     },
   })
 
-  // The API currently returns internal notes to everyone; employees must never see them.
+  // The API already leaves internal notes out for employees (#211); this is a second check.
   const visible = (comments.data ?? []).filter((comment) => staff || !comment.is_internal)
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {

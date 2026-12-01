@@ -38,8 +38,8 @@ Returns `200` with `{ "access_token": "...", "token_type": "bearer", "user": Use
 | `GET` | `/tickets?mine=true` | List the current user's tickets. Agents/admins may omit `mine` for the full queue. |
 | `GET` | `/tickets/{id}` | Read a ticket the user owns or an agent/admin can access. |
 | `PATCH` | `/tickets/{id}` | Update fields. Agents/admins may assign tickets; the assignee must be an agent or admin and the group must exist (`422` otherwise; `null` unassigns). Status changes follow the lifecycle state machine. |
-| `POST` | `/tickets/{id}/comments` | Add `{ "body": "...", "is_internal": false }`. |
-| `GET` | `/tickets/{id}/comments` | List comments oldest first. |
+| `POST` | `/tickets/{id}/comments` | Add `{ "body": "...", "is_internal": false }`. Only agents and admins can post internal notes; an employee's comment is always public. |
+| `GET` | `/tickets/{id}/comments` | List comments oldest first. Employees never get internal notes. |
 | `GET` | `/tickets/groups` | List support groups. |
 | `GET` | `/tickets/queues/{group_id}` | Agent/admin queue for a support group. |
 | `POST` | `/tickets/{id}/approval` | Admin manager approves or rejects a service request with `{ "decision": "approve", "note": "..." }`; records workflow status and audit history. |
