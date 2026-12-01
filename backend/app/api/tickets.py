@@ -328,6 +328,9 @@ def update_ticket(
     _check_assignment(db, user, changes)
     previous_assignee_id, previous_group_id = ticket.assignee_id, ticket.group_id
     from_status = _status_value(ticket.status)
+    # Triage is the support team's job (#213): a requester may only edit the title and text.
+    if user.role not in {"agent", "admin"} and {"category", "priority"} & changes.keys():
+        raise HTTPException(status_code=403, detail="Only agents can triage tickets")
     if "status" in changes and changes["status"] is not None:
         if not can_change_status(user.role):
             raise HTTPException(status_code=403, detail="Only agents can change ticket status")

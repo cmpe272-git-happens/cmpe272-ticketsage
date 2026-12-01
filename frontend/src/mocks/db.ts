@@ -751,6 +751,9 @@ export const db = {
     }
     const { status, assignee_id, group_id, ...fields } = changes
     const before = { status: ticket.status, assignee_id: ticket.assignee_id, group_id: ticket.group_id }
+    if (!isSupportStaff(user.role) && ('category' in changes || 'priority' in changes)) {
+      throw new MockApiError(403, 'Only agents can triage tickets')
+    }
 
     if (status !== undefined && status !== ticket.status) {
       if (!isSupportStaff(user.role)) throw new MockApiError(403, 'Only agents can change ticket status')
