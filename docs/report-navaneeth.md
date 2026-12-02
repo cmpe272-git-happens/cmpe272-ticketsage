@@ -2,7 +2,7 @@
 
 ## Database design
 
-TicketSage uses PostgreSQL 16 with the pgvector extension. The relational schema keeps ticket operations, access control, SLA tracking, audit history and AI decisions in one transactional database. Alembic migrations make the schema reproducible across local development, CI and AWS.
+TicketSage uses PostgreSQL 16 with the pgvector extension. The relational schema keeps ticket operations, access control, SLA tracking, audit history and AI decisions in one transactional database. Alembic migrations define the schema reproducibly; the Docker Compose stacks (local and AWS) build the same tables with `seed.py` (`create_all`), so the AWS database has no Alembic version table.
 
 ```mermaid
 erDiagram
@@ -20,7 +20,7 @@ erDiagram
 
 The `users` and `support_groups` tables provide role and routing data. `tickets` stores the incident or service request, its lifecycle status, assignee, group, priority and SLA deadline. `ticket_comments` and `ticket_status_history` preserve the conversation and lifecycle timeline. `sla_policies` converts priority into response and resolution targets. `audit_log` is append-only application history for human and AI actions. `ai_suggestions` stores the model, prompt version, confidence, cited sources and human decision. `kb_chunks` stores 384-dimensional embeddings used for semantic search.
 
-The service-request workflow adds `workflow_status`, `workflow_instance_id` and `workflow_started_at` to the ticket. This keeps the application state inspectable even when the optional Camunda service is unavailable. Foreign keys and database check constraints protect ownership, valid roles, ticket types and lifecycle states.
+The service-request workflow adds `workflow_status`, `workflow_instance_id` and `workflow_started_at` to the ticket. This keeps the application state inspectable even when the optional workflow engine is unavailable. (The engine runs as Operaton 2.2, the open-source continuation of Camunda 7 with the same REST API, because Camunda's images were removed from Docker Hub; PR #178.) Foreign keys and database check constraints protect ownership, valid roles, ticket types and lifecycle states.
 
 ## REST API design
 
@@ -48,7 +48,7 @@ The normal ticket lifecycle is `new → assigned → in_progress → resolved �
 
 Service requests can start the Camunda `ticketsageApproval` process. The BPMN model contains a manager user task, an approval gateway, a rejection end, and external tasks for fulfilment and closure. The Python worker polls Camunda’s external-task API, performs the application-side state update, and acknowledges the task. The approval endpoint completes the manager task and writes the approval note to the audit log.
 
-Camunda is intentionally not a single point of failure. If it cannot be reached when a service request is created, the ticket enters the tracked fallback workflow. The same API exposes `GET /tickets/{id}/workflow`; an unattended approval is escalated after 24 hours and produces an audit event. This preserves the core ticket lifecycle while still demonstrating BPMN orchestration when the workflow engine is available.
+Camunda is intentionally not a single point of failure. If it cannot be reached when a service request is created, the ticket enters the tracked fallback workflow. The same API exposes `GET /tickets/{id}/workflow`; an unattended approval is flagged as escalated after 24 hours (status and workflow status become `escalated`) and produces a `workflow.escalated` audit event; nobody is reassigned. This preserves the core ticket lifecycle while still demonstrating BPMN orchestration when the workflow engine is available.
 
 ## Verification
 

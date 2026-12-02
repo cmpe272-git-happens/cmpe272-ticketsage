@@ -1,12 +1,12 @@
 # Demo script
 
-The final demo for Tue Dec 1: who presents what, the timing, and the exact clicks and inputs. It follows the three scenarios in [PLAN.md](PLAN.md) section 6 and uses the AI wording tested in [eval/demo-check.md](eval/demo-check.md). Use it for the demo video (Sat Nov 28), both rehearsals and the live demo.
+The final demo as presented on Tue Dec 1, 2026: who presents what, the timing, and the exact clicks and inputs. It follows the three scenarios in [PLAN.md](PLAN.md) section 6 and uses the AI wording tested in [eval/demo-check.md](eval/demo-check.md). Use it for the demo video (Sat Nov 28), both rehearsals and the live demo.
 
 **Length:** 9 minutes, plus 1 minute of slack. **App:** the AWS deployment at https://ticketsage.duckdns.org (`<AppUrl>` below; https://32-184-89-75.sslip.io also works; API docs at `<AppUrl>/api/docs`). **Backup:** the same steps on a laptop with Docker Compose (see [Laptop backup](#laptop-backup)), then the recorded video.
 
 Every step below was clicked through on a local Docker Compose stack on Nov 26 (`main` at `2dada5c`, seeded with `seed.py --demo`). Button and label names are copied from the UI.
 
-**Nov 27 update:** parts 1, 3 and 4 now use features merged since: self-service answers (#162), the audit log page (#163), the Camunda approval process (#168–#171) and the Approvals page (#193). Those steps were checked on a local backend with the demo seed, with the Approvals page tested on the in-app fallback (engine down), not yet with Operaton running or on AWS. Check them in the first run-through.
+Parts 1, 3 and 4 use features merged after Nov 26: self-service answers (#162), the audit log page (#163), the BPMN approval process (#168–#171, on Operaton since #178) and the Approvals page (#193). All of them were in the live AWS demo.
 
 ## Presenters and timing
 
@@ -80,7 +80,7 @@ Window B (Sam). Refresh the queue.
 
 If the panel shows a spinner ("AI is analysing this ticket"), wait a few seconds; it polls. If it says **Medium**, use it: "The agent can disagree", click **Override**, set Priority to High and save. That shows the human decision instead.
 
-Only if PR #194 (duplicate warning and Helpful / Not helpful) is merged and deployed: click **Helpful** under the suggestion. Say: "Agents rate every suggestion, so we can compare prompts."
+Optional: click **Helpful** under the suggestion (#194). Say: "Agents rate every suggestion, so we can compare prompts."
 
 ## 3. Agent works and resolves it (Navaneeth, 1:30)
 
@@ -98,7 +98,7 @@ Still window B.
 1. Window A (Priya): **New ticket** → **I need something** → Title `Need access to Salesforce`, Description `I've joined the sales team and need access to Salesforce for my customer accounts.` → **Submit ticket**.
 2. Window C (Jordan): **Show** → **Not routed to a group** → open the REQ. Expected AI: **Account & access / Low / Identity & Access**, citing past tickets RT-0023, RT-0024 and KB-0073. Click **Accept suggestion**, then **Assign to me**.
 3. Approval. Window D (Morgan): **Approvals** → the REQ under **Waiting for approval (1)** → **Note for the record**: `Approved. Sales needs Salesforce for customer accounts.` → **Approve**. The card moves to **Decided**.
-   - Say: "Software access needs a manager's approval. Submitting the request started a **BPMN** approval process in Camunda. Morgan's note completes its manager task and goes into the audit log."
+   - Say: "Software access needs a manager's approval. Submitting the request started a **BPMN** approval process in Operaton, the open-source continuation of Camunda. Morgan's note completes its manager task and goes into the audit log."
    - The note is required; **Approve** with an empty note shows an error. The REQ page shows the same **Manager approval** box to Priya and to the agents.
 4. Window C (Jordan): refresh, **Start work** → comment `Salesforce account created through SSO.` → **Add comment** → **Resolve** → **Close**.
 
@@ -107,7 +107,7 @@ Still window B.
 1. Window B or C, **Show** → **All open tickets**. Point at the top: the summary line ("… open · 2 SLA breached · 5 due soon") and the red **SLA breached** badges. Say: "The queue sorts by SLA urgency. Each priority has a resolution target (critical 2 h, high 8 h, medium 24 h, low 72 h)."
 2. Window D (Morgan): **Dashboard**. Show **Open tickets**, **SLA breaches**, **Tickets by status** and **Tickets by priority**.
 
-Don't point at **AI acceptance rate**: the API still returns 0% for it (`GET /tickets/stats`), even after accepts. If someone asks, the accept/override data is in `ai_suggestions` and the audit log.
+**AI acceptance rate** is accepted ÷ (accepted + overridden) over the agents' decisions (#160), so it moves after the accepts in parts 2 to 4.
 
 ## 6. Async events, resilience, CI/CD (Thanzeel, 1:30)
 
@@ -124,15 +124,15 @@ Session Manager tab.
    ```
    Within a few seconds it logs the waiting event, and Priya's bell shows "We received your ticket … Monitor flickers". Press Ctrl+C to stop following the log.
    > Say: "This is the **resilience** demo: workers are decoupled by the queue, so one can be down without losing events. A message that fails three times goes to a **dead-letter queue** instead of blocking the others."
-4. GitHub tab: the latest green **CI** run (backend ruff + pytest against Postgres with pgvector; frontend lint, type check, Vitest and build), then the **Deploy** run after it. Say: "Every pull request runs this; nothing merges red. When CI passes on main, GitHub Actions deploys that commit to AWS on its own: no SSH keys, no stored AWS keys, just a role that trusts our main branch." (Only once the deploy is set up, infra/aws/README.md section 4; until then show CI only.)
+4. GitHub tab: the latest green **CI** run (backend ruff + pytest against Postgres with pgvector; frontend lint, type check, Vitest and build), then the **Deploy** run after it. Say: "Every pull request runs this; nothing merges red. When CI passes on main, GitHub Actions deploys that commit to AWS on its own: no SSH keys, no stored AWS keys, just a role that trusts our main branch."
 
-**Not built, so don't show:** Grafana (#47, #76). If it merges before Dec 1, add 30 seconds here for the Grafana dashboard. For observability today, mention `/api/health`, the JSON logs (every request has an `X-Request-ID`; each AI call logs model, tokens and latency), the Prometheus metrics at `/metrics` (local only; on AWS they are not public) and the audit log.
+**Observability:** Grafana (#191) runs only locally under the Compose `observability` profile, not on AWS, so on the live app mention `/api/health`, the JSON logs (every request has an `X-Request-ID`; each AI call logs model, tokens and latency), the Prometheus metrics at `/metrics` (local only; on AWS they are not public) and the audit log.
 
 ## 7. Wrap-up (Thanzeel, 0:30)
 
 > "To recap the enterprise concepts you saw: **REST** APIs, **async messaging** with SNS and SQS, **RAG** with cited sources, **RBAC** and a lifecycle state machine, a full **audit** trail, **CI/CD** with GitHub Actions on **AWS**, and **resilience** through queues and dead-letter queues. The extras: self-service answers before a ticket is filed, the Camunda approval flow with an Approvals page, the audit log page, AI guardrails (the AI flags low-confidence answers for human review) and the resilience demo. Thank you; happy to take questions."
 
-Name the extras that are actually merged on the day; check against [PLAN.md](PLAN.md) section 3 "Extras". On Nov 27: self-service answers (#56) and Camunda (#57) are merged; duplicate detection (#70) and feedback buttons (#73) have their backend merged and their UI in PR #194 (add "duplicate warnings and Helpful / Not helpful ratings" if it merges); Grafana (#76) isn't built.
+All of these extras are merged: self-service answers (#56), the BPMN approval workflow (#57), duplicate warnings and Helpful / Not helpful ratings (#70, #73, PR #194) and a local Grafana dashboard (#76).
 
 ## If something goes wrong
 
@@ -140,7 +140,7 @@ Name the extras that are actually merged on the day; check against [PLAN.md](PLA
 |---|---|
 | AI panel stays "AI is analysing this ticket" for more than 30 s | Keep talking, refresh once. If still nothing: `dc logs --tail 20 ai-worker`. Fall back to the seeded ticket **INC-5006** "Wi-Fi drops every few minutes in building B" (Sam's, already assigned) to show the lifecycle, and show the AI in the video |
 | AI says "AI suggestion unavailable" | LLM key or credit problem. Triage by hand with the **Triage** form and **Save triage**, and say the AI is optional by design: agents can always triage manually |
-| The REQ says "The workflow engine was unavailable when this was raised, so TicketSage tracks this approval itself." | Camunda was down when the request was filed. Carry on: the Approvals page works the same way. Before the next run: `dc restart camunda camunda-worker` |
+| The REQ says "The workflow engine was unavailable when this was raised, so TicketSage tracks this approval itself." | Operaton (the `camunda` service) was down when the request was filed. Carry on: the Approvals page works the same way. Before the next run: `dc restart camunda camunda-worker` |
 | A page says "Could not load …" or you're sent to the login page | The sign-in expired (60 min). Sign in again in that window |
 | The whole site is down | Switch to the laptop backup; if that fails too, play the video |
 | A step runs long | Skip part 5 (SLA); it's the least important for points |
@@ -157,13 +157,11 @@ docker compose -f infra/docker-compose.yml exec backend python -m app.kb.ingest 
 
 Set the LLM settings from "Before the demo" step 3 in `.env` first. The app is at http://localhost:5173. In part 6, use `docker compose -f infra/docker-compose.yml` wherever the script says `dc`.
 
-## Known gaps on `main` (Nov 27)
+## Known gaps on the final `main` (Dec 2)
 
-These change what the script can show. Each is worked around above; fixing any of them lets the script do more. Camunda approval, self-service answers and the audit log page were gaps on Nov 26 and are now in the script.
+These change what the script can show. Each is worked around above. The Approvals workflow, self-service answers, the audit log page, the AI acceptance rate, the duplicate and feedback UI and Grafana were gaps earlier and are now done.
 
 | Gap | Effect on the demo | Issue |
 |---|---|---|
-| Duplicate warning and Helpful / Not helpful buttons not merged yet | Part 2's rating step only if PR #194 merges | #75 |
-| `ai_acceptance_rate` is always 0 in `GET /tickets/stats` | Don't point at that dashboard tile (part 5) | #160 |
 | SLA monitor has no scheduled runner | No live `SLAWarning` notifications; the SLA badges and the breach count (from the seed) still show | #42 follow-up |
-| No Grafana yet (`/metrics` and JSON logs exist, #43) | Observability is described, not shown on a dashboard | #47, #76 |
+| Grafana runs only locally, not on AWS | On the live app, observability is described, not shown on a dashboard | #47, #76 |

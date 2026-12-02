@@ -1,5 +1,7 @@
 # TicketSage: Plan of Action (Oct 27 to Dec 1, 2026)
 
+> **Historical plan.** Written at the start of the project and kept as it was. What was actually built is described in the [README](../README.md) and [architecture.md](architecture.md); the main differences are listed in [docs/README.md](README.md).
+
 **Team Git Happens** · CMPE 272 Final Project · AI-Powered Enterprise IT Service Management Platform
 
 | | |

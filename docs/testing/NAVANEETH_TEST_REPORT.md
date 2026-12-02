@@ -6,6 +6,8 @@
 **Test date:** 2026-12-01  
 **Scope:** Independent testing, test automation, security review, and test documentation
 
+> **Update, Dec 2, 2026 (final `main` @ `e376fca`):** the backend suite that was blocked in the environment used for this report runs in CI against Postgres 16 + pgvector: [CI run #220](https://github.com/cmpe272-git-happens/cmpe272-ticketsage/actions/runs/46801363322) passed **508 backend tests (5 LocalStack tests skipped, 88% coverage)**, **88 frontend tests** and **5 Playwright tests**. On the AWS deployment, `JWT_SECRET` is a random value generated on the server (SEC-CONFIG-001), and Caddy returns 404 for `/api/metrics` (SEC-CONFIG-002).
+
 ## 1. Authorship and provenance
 
 This report documents the testing work performed and committed by Navaneeth Puklath. It does not reattribute pre-existing application code or tests written by other team members.
@@ -22,7 +24,7 @@ The repository already contained backend and frontend test suites. Those suites 
 
 The evaluation covered authentication, role-based navigation, employee tickets, agent queues, Queue filtering/sorting, ticket lifecycle, comments, SLA behavior, AI triage, knowledge-base/self-service, similar tickets, approvals, notifications, audit logging, admin dashboard, metrics, event workers, and deployment configuration.
 
-The complete inventory is in [`FEATURE_INVENTORY.md`](./FEATURE_INVENTORY.md).
+(The separate feature inventory file was not merged to `main`; the areas evaluated are listed above.)
 
 ## 3. Commands executed
 
