@@ -1,0 +1,29 @@
+method,path,authentication,authorization,input_or_output,implementation_notes
+POST,/auth/login,Public,None,email/password -> JWT,backend/app/api/auth.py
+GET,/auth/me,JWT,None,current user profile,backend/app/api/auth.py
+GET,/health,Public,None,health status and database check,backend/app/api/health.py
+GET,/metrics,Public,None,Prometheus metrics; not in OpenAPI,backend/app/api/metrics.py
+POST,/tickets,JWT,Any signed-in user,ticket creation,backend/app/api/tickets.py
+GET,/tickets,JWT,Role-scoped,employee own tickets; agent/admin broader list,backend/app/api/tickets.py
+GET,/tickets/groups,JWT,Any signed-in user,assignment groups,backend/app/api/tickets.py
+GET,/tickets/stats,JWT,admin,aggregate ticket statistics,backend/app/api/tickets.py
+GET,/tickets/triage-hints,JWT,agent or admin,queue triage hints,backend/app/api/tickets.py
+GET,/tickets/queues/{group_id},JWT,agent or admin,group queue,backend/app/api/tickets.py
+GET,/tickets/{ticket_id},JWT,can_view,ticket detail,backend/app/api/tickets.py
+PATCH,/tickets/{ticket_id},JWT,can_view plus role/business rules,ticket update,backend/app/api/tickets.py
+POST,/tickets/{ticket_id}/comments,JWT,can_view,comment creation,backend/app/api/tickets.py
+GET,/tickets/{ticket_id}/comments,JWT,can_view,comment list,backend/app/api/tickets.py
+POST,/tickets/{ticket_id}/approval,JWT,admin,approval decision,backend/app/api/tickets.py
+GET,/tickets/{ticket_id}/workflow,JWT,can_view,workflow status,backend/app/api/tickets.py
+POST,/tickets/similar,JWT,Any signed-in user,title/description -> similar tickets; employee scoped,backend/app/api/similar.py
+GET,/tickets/{ticket_id}/similar,JWT,can_view,similar tickets,backend/app/api/similar.py
+GET,/tickets/{ticket_id}/ai-suggestion,JWT,agent or admin,latest AI suggestion,backend/app/api/ai.py
+POST,/tickets/{ticket_id}/ai-suggestion/feedback,JWT,agent or admin,feedback request,backend/app/api/ai.py
+POST,/tickets/{ticket_id}/ai-suggestion/accept,JWT,agent or admin,accept AI values,backend/app/api/ai.py
+POST,/tickets/{ticket_id}/ai-suggestion/override,JWT,agent or admin,override AI values,backend/app/api/ai.py
+POST,/kb/suggest,JWT,Any signed-in user,masked text -> self-service answer; rate limited,backend/app/api/kb.py
+POST,/kb/suggest/solved,JWT,Any signed-in user,KB document ids; rate limited,backend/app/api/kb.py
+GET,/notifications,JWT,Any signed-in user,own notifications only,backend/app/api/notifications.py
+PATCH,/notifications/{notification_id}/read,JWT,own notification owner,mark own notification read,backend/app/api/notifications.py
+GET,/audit,JWT,admin,paginated audit entries and filters,backend/app/api/audit.py
+GET,/audit/actors,JWT,admin,users appearing in audit log,backend/app/api/audit.py
