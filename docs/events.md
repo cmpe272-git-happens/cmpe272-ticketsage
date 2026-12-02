@@ -1,6 +1,6 @@
 # Ticket events
 
-Every change to a ticket publishes one event to the **`ticket-events`** SNS topic. SNS copies it to each worker's own SQS queue, so workers (notifications, AI, later analytics) consume events on their own and never take each other's messages. The API never waits for them.
+Every change to a ticket publishes one event to the **`ticket-events`** SNS topic. SNS copies it to each worker's own SQS queue, so workers (notifications and AI today) consume events on their own and never take each other's messages. The API never waits for them.
 
 ```
 API ──publish once──▶ SNS ticket-events ──┬──▶ SQS ticket-events (all events)          ──▶ notification worker
@@ -78,18 +78,20 @@ Statuses are lowercase: `new`, `assigned`, `in_progress`, `escalated`, `resolved
 
 | Event | When | `actor_id` | `data` fields |
 |---|---|---|---|
-| `TicketCreated` | A ticket is submitted | requester | `title`, `type` (`incident` or `request`, from `TicketType` in `backend/app/taxonomy.py`), `number` (e.g. `INC-1005`), `category`, `priority`, `support_group`, `requester_id` |
+| `TicketCreated` | A ticket is submitted | requester | `title`, `type` (`incident` or `request`, from `TicketType` in `backend/app/taxonomy.py`), `number` (e.g. `INC-1005`) |
 | `TicketAssigned` | Assignee or support group changes (not on other updates, #199) | agent or admin | `assignee_id`, `group_id`, `support_group` (name), `previous_assignee_id` |
 | `TicketStatusChanged` | Any status change | user who changed it | `from_status`, `to_status` |
 | `CommentAdded` | A comment is posted | comment author | `comment_id`, `author_id`, `internal` (bool, agent-only note) |
 | `SLAWarning` | SLA due time is close (sent once per ticket) | `null` | `sla_due_at`, `minutes_remaining`, `priority` |
 | `SLABreached` | SLA due time has passed and the ticket is still open | `null` | `sla_due_at`, `minutes_overdue`, `priority` |
+| `TicketResolved` | Status becomes `resolved` | agent or admin | `from_status`, `to_status` |
+| `TicketClosed` | Status becomes `closed` | agent or admin | `from_status`, `to_status` |
 
-**Triage SLA (#188).** `monitor_triage()` sends the same two events for a ticket nobody has triaged (no assignee, not started, and not all of category, priority and group set) by its `triage_due_at`. Their `data` has `"kind": "triage"`, `due_at`, `minutes_remaining` or `minutes_overdue`, and `notify_user_ids`: the agents of the group the AI suggested, or every agent if it suggested none. A breach also writes the audit entry `ticket.triage_breached`.
-| `TicketResolved` | Status becomes `resolved` | agent | `resolution` (text), `resolved_by_id`, `ai_suggestion_used` (bool) |
-| `TicketClosed` | Status becomes `closed` | requester, agent or `null` (auto-close) | `closed_reason` (`confirmed`, `auto_closed`, `cancelled`) |
+A status change to `resolved` or `closed` publishes **only** the specific `TicketResolved` / `TicketClosed` event (with the same `data` as `TicketStatusChanged`), not `TicketStatusChanged` as well. The notification worker would print a `data.resolution` text if one were present, but the API does not send one today.
 
-A status change to `resolved` or `closed` publishes **both** `TicketStatusChanged` and the specific `TicketResolved` / `TicketClosed` event. Workers that only care about the outcome listen for the specific one.
+**Triage SLA (#188).** `monitor_triage()` sends the same two SLA events for a ticket nobody has triaged (no assignee, not started, and not all of category, priority and group set) by its `triage_due_at`. Their `data` has `"kind": "triage"`, `due_at`, `minutes_remaining` or `minutes_overdue`, and `notify_user_ids`: the agents of the group the AI suggested, or every agent if it suggested none. A breach also writes the audit entry `ticket.triage_breached`.
+
+**SLA monitor runner.** `monitor_slas()` and `monitor_triage()` (`backend/app/workers/sla_monitor.py`) are not run on a schedule in Compose or on AWS; they publish these events only when called (for example from a Python shell in the backend container). The demo seed sets the SLA flags on its breached tickets directly.
 
 Fields inside `data` may be added without bumping `schema_version`, so consumers should ignore fields they don't know.
 
@@ -109,19 +111,19 @@ Fields inside `data` may be added without bumping `schema_version`, so consumers
 | `TicketCreated` | requester (`data.requester_id`, else `actor_id`) | We received your ticket INC-1005 "VPN down". |
 | `TicketAssigned` with a new assignee | new assignee; requester | Ticket INC-1005 was assigned to you. / Your ticket INC-1005 was assigned to Network Ops. |
 | `TicketAssigned`, same assignee (only the group changed) | requester | Your ticket INC-1005 was routed to Network Ops. |
-| `TicketStatusChanged` | requester (skipped for `resolved` and `closed`, which have their own events, and for `assigned`, which `TicketAssigned` covers) | Your ticket INC-1005 is now in progress. |
+| `TicketStatusChanged` | requester (skipped for `assigned`, which `TicketAssigned` covers) | Your ticket INC-1005 is now in progress. |
 | `CommentAdded` | assignee; requester too unless `internal` is true; never the author | New comment on (your) ticket INC-1005. |
 | `SLAWarning` / `SLABreached` | assignee | SLA warning: ticket INC-1005 is due in 15 minutes. |
 | `SLAWarning` / `SLABreached` with `kind: "triage"` | `notify_user_ids` | Triage due: ticket INC-1005 needs triage within 3 minutes. / Triage overdue: ticket INC-1005 is waiting for triage by 5 minutes. |
-| `TicketResolved` | requester | Your ticket INC-1005 was resolved. Resolution: ... |
+| `TicketResolved` | requester | Your ticket INC-1005 was resolved. |
 | `TicketClosed` | requester | Your ticket INC-1005 was closed. |
 
 - Messages name the ticket by the number people see in the app, read from the `tickets` table (`TicketCreated` carries it as `data.number`). They fall back to `#5`, the database id, only if the number is unknown.
 - The person who caused an event is not notified about it, except for the `TicketCreated` confirmation.
-- Except for `TicketCreated`, the requester and assignee are read from the `tickets` table. Until that table exists (Week 1 task 12), those events are logged and deleted without notifying anyone.
+- Except for `TicketCreated`, the requester and assignee are read from the `tickets` table.
 - `notifications` has a unique `(event_id, user_id)`, so a redelivered event never notifies anyone twice (rule 1 above).
 - Unreadable messages, unknown event types and unknown `schema_version`s are logged and left on the queue, so they reach `ticket-events-dlq` after 3 receives. Database errors are left too, so SQS retries them after the 30 second visibility timeout.
-- `user_id` and `ticket_id` have no foreign keys yet. The Alembic migration that adds `users` and `tickets` should add them.
+- `user_id` and `ticket_id` in `notifications` have no foreign keys, so the worker can run before the ticket tables exist.
 
 ```bash
 # Follow the worker in Docker Compose
@@ -140,7 +142,7 @@ python -m app.workers.notifications --create-tables
 | Event | What the worker does |
 |---|---|
 | `TicketCreated` | Uses the `pending` suggestion the API saved with the ticket (the AI panel shows "AI is analysing" from the start and polls), masks the ticket (including the requester's name and username), classifies it, suggests a fix from the KB with cited sources, fills in the suggestion and writes an `ai_suggestion.created` audit entry (labels and ids only, no ticket text) |
-| `TicketResolved` | Acknowledged; the feedback loop (#73) will add the fix to the KB |
+| `TicketResolved` | Acknowledged and deleted; nothing else yet. Adding resolved tickets to the KB automatically is not built (the KB's past tickets come from `kb/resolved_tickets.json`) |
 
 - **At least once:** a ticket that already has a finished suggestion is skipped, and a `pending` row left by a crash is reused, so a redelivered event never creates a second suggestion or extra LLM calls.
 - **LLM errors are not retried here:** they are saved as a `failed` suggestion (the agent handles the ticket manually) and the message is deleted. Unreadable messages, unknown schema versions and database errors are left on the queue for a retry and then `ai-events-dlq`.

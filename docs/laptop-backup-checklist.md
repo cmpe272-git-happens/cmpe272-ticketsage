@@ -1,6 +1,6 @@
 # Laptop backup checklist
 
-Use this from a clean clone on the laptop that will be available on presentation day. This is the local fallback for issue #108.
+Use this from a clean clone on the laptop that will be available on presentation day. This is the local fallback for issue #108. It also works as a quick start for anyone running the project locally after the presentation.
 
 ## One-time setup
 
@@ -20,7 +20,7 @@ docker compose -f infra/docker-compose.yml exec backend python seed.py --demo --
 docker compose -f infra/docker-compose.yml exec backend python -m app.kb.ingest --prune
 ```
 
-Expected services are healthy: `db`, `localstack`, `backend`, `notification-worker`, `ai-worker`, `frontend`, and `camunda` when the Camunda branch is merged. Verify:
+Expected services are up: `db`, `localstack`, `camunda` (Operaton), `backend`, `notification-worker`, `ai-worker`, `camunda-worker` and `frontend` (healthy where they have a health check). Verify:
 
 ```bash
 curl http://localhost:8000/health
